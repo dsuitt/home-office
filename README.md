@@ -7,6 +7,7 @@ Tools to run a wedding photography studio's money (and our household money) with
 | Path | What it is |
 | --- | --- |
 | `app/` | **The household money app** (working code). Start with `app/README.md` |
+| `sheets/` | **The same dashboard as a Google Sheets workbook**, fed by year tabs of Monarch exports. See `sheets/README.md` |
 | `docs/plan.md` | Build plan: decisions, phased roadmap, open questions |
 | `docs/backend-flow.md` | Backend pipeline, data model and API surface |
 | `docs/setup.md` | GCP and local setup checklist |
