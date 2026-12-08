@@ -16,12 +16,12 @@ from pathlib import Path
 from openpyxl import load_workbook
 
 sys.path.insert(0, str(Path(__file__).parent))
-import build_sheet as B  # noqa: E402
+import build_sheet as B
 
 
 def recalc(src: Path, outdir: Path) -> Path:
     subprocess.run(["soffice", "--headless", "--convert-to", "xlsx:Calc MS Excel 2007 XML", "--outdir", str(outdir), str(src)],
-                   check=True, capture_output=True, timeout=300)
+                   check=True, capture_output=True, timeout=600)
     return outdir / src.name
 
 
@@ -38,7 +38,7 @@ def check(year: int, month: int, tmp: Path) -> list[str]:
     src = tmp / f"y{year}m{month}.xlsx"
     data = B.build(src)
     wb = load_workbook(src)
-    wb[B.S]["C4"], wb[B.S]["C5"] = year, B.MONTHS[month - 1]
+    wb[B.S]["C4"], wb[B.DASH]["AH40"] = year, B.MONTHS[month - 1]
     wb.save(src)
     wb = load_workbook(recalc(src, tmp / "out"), data_only=True)
     exp, problems = expected(data[year], year), []
@@ -58,11 +58,11 @@ def check(year: int, month: int, tmp: Path) -> list[str]:
 
     ann, cat = wb[B.ANN], wb[B.CAT]
     months_with_data = {m for (_c, m) in exp}
-    bucket_month = defaultdict(float)
-    for key in ("income", "ess", "non", "goal"):
+    tot = defaultdict(float)                       # (list, month) -> actual
+    for key in B.ORDER:
         sign = 1 if key == "income" else -1
         for i, r in enumerate(B.AR[key]["rows"]):
-            name = cat[f"A{B.CR[key]['rows'][i]}"].value
+            name = cat[f"{B.CP[key][0]}{B.crow(key, i)}"].value
             if not name:
                 continue
             ytd = 0.0
@@ -71,41 +71,64 @@ def check(year: int, month: int, tmp: Path) -> list[str]:
                 got = ann[f"{B.L(B.PCOL[m - 1] + 1)}{r}"].value
                 if m in months_with_data:
                     near(f"Annual {name} {B.MON[m - 1]}", got, want)
-                    bucket_month[(key, m)] += want
+                    tot[(key, m)] += want
                     ytd += want
                 elif got not in (None, ""):
                     problems.append(f"{year} Annual {name} {B.MON[m - 1]} should be blank, shows {got!r}")
-            near(f"Annual {name} year", ann[f"{B.L(B.YT + 1)}{r}"].value, ytd)
+            near(f"Annual {name} year", ann[f"{B.YA}{r}"].value, ytd)
         for m in months_with_data:
-            near(f"Annual {key} total {B.MON[m - 1]}", ann[f"{B.L(B.PCOL[m - 1] + 1)}{B.AR[key]['total']}"].value, bucket_month[(key, m)])
+            near(f"Annual {key} total {B.MON[m - 1]}", ann[f"{B.L(B.PCOL[m - 1] + 1)}{B.AR[key]['total']}"].value, tot[(key, m)])
+    year_tot = lambda *keys: sum(v for (k, _m), v in tot.items() if k in keys)
+    for m in months_with_data:
+        a = B.L(B.PCOL[m - 1] + 1)
+        near(f"Annual total expenses {B.MON[m - 1]}", ann[f"{a}{B.AR['exp']}"].value, tot[("ess", m)] + tot[("non", m)])
+        near(f"Annual amount remaining {B.MON[m - 1]}", ann[f"{a}{B.AR['rem']}"].value, tot[("income", m)] - sum(tot[(k, m)] for k in B.ORDER[1:]))
 
-    # Month in Review
-    rev = wb[B.REV]
-    inc, ess, non, goal = (bucket_month[(k, month)] for k in ("income", "ess", "non", "goal"))
-    kinds = defaultdict(float)
-    for name, kind in B.GOAL_TYPE.items():
-        kinds[kind] += -exp.get((name, month), 0.0)
-    for cell, label, want in (("B4", "income", inc), ("B5", "essentials", ess), ("B6", "non-essentials", non), ("B7", "savings", kinds["Savings"]),
-                              ("B8", "investments", kinds["Investing"]), ("B9", "debt", kinds["Debt"]), ("B12", "left over", inc - ess - non - goal),
-                              ("H5", "pva income", inc), ("H6", "pva ess", ess), ("H7", "pva non", non), ("H8", "pva goals", goal)):
-        near(f"Review {label}", rev[cell].value, want)
-    if inc:
-        near("Review spend rate", rev["B10"].value, (ess + non) / inc)
-    spend = sorted((-exp.get((n, month), 0.0) for k in ("ess", "non") for n in next(s[4] for s in B.SECTIONS if s[0] == k)), reverse=True)
-    rt = 3 + 2 + len(B.AR["goal"]["rows"]) + 3
+    # the month tab for the chosen month
+    rev = wb[B.MON[month - 1]]
+    v = {k: tot[(k, month)] for k in B.ORDER}
+    for cell, k in (("B5", "income"), ("C5", "ess"), ("F5", "non"), ("B8", "sav"), ("C8", "qual"), ("F8", "nonq"), ("B11", "debt"), ("C11", "cc")):
+        near(f"{rev.title} tile {k}", rev[cell].value, v[k])
+    end = 16 + B.SLOTS["ess"]
+    near(f"{rev.title} essentials table", rev[f"C{end}"].value, v["ess"])
+    near(f"{rev.title} non-essentials table", rev[f"G{end}"].value, v["non"])
+    for i, k in enumerate(("sav", "qual", "nonq", "debt", "cc")):
+        near(f"{rev.title} goals table {k}", rev[f"{B.L(11 + 2 * i)}26"].value, v[k])
+    if v["income"]:
+        near(f"{rev.title} spend rate", rev[f"B{end + 3}"].value, (v["ess"] + v["non"]) / v["income"])
+        near(f"{rev.title} save rate", rev[f"C{end + 3}"].value, (v["sav"] + v["qual"] + v["nonq"]) / v["income"])
+    spend = sorted((-exp.get((n, month), 0.0) for k in ("ess", "non") for n in B.STARTERS[k]), reverse=True)
+    answer = str(rev[f"Y{20 + len(B.STEP1)}"].value or "")
     for i in range(3):
-        if spend[i] > 0:
-            near(f"Review top {i + 1}", rev[f"M{rt + 5 + i}"].value, spend[i])
+        if spend[i] > 0 and f"${spend[i]:,.0f}" not in answer:
+            problems.append(f"{rev.title} top three: {answer!r} lacks ${spend[i]:,.0f}")
+    net_worth = wb[B.NW][f"{B.vc(month - 1)}{B.NR['net']}"].value or 0
+    near(f"{rev.title} net worth tile", rev["F11"].value, net_worth)
 
     # Dashboard Summary
     dash = wb[B.DASH]
-    tot = lambda k: sum(v for (kk, _m), v in bucket_month.items() if kk == k)  # noqa: E731
-    near("Dashboard income", dash["B4"].value, tot("income"))
-    near("Dashboard spent", dash["B5"].value, tot("ess") + tot("non"))
-    near("Dashboard left over", dash["B12"].value, tot("income") - tot("ess") - tot("non") - tot("goal"))
+    near("Dashboard income YTD", dash["E3"].value, year_tot("income"))
+    near("Dashboard income table total", dash["M19"].value, year_tot("income"))
+    near("Dashboard expenses YTD", dash["E40"].value, year_tot("ess", "non"))
+    near("Dashboard saved YTD", dash["X3"].value, year_tot("sav"))
+    near("Dashboard essentials table", dash[f"D{59 + B.SLOTS['ess']}"].value, year_tot("ess"))
+    near("Dashboard non-essentials table", dash[f"H{59 + B.SLOTS['non']}"].value, year_tot("non"))
+    near("Dashboard debt paid", dash[f"Y{42 + B.SLOTS['debt'] + 1 + B.SLOTS['cc'] + 1}"].value, year_tot("debt", "cc"))
+    near("Dashboard year in review: invested", dash["AE46"].value, year_tot("qual", "nonq"))
+    near("Dashboard monthly net worth", dash["AK48"].value, net_worth)
     for m in months_with_data:
-        near(f"Dashboard {B.MON[m - 1]} income", dash[f"E{4 + m}"].value, bucket_month[("income", m)])
-        near(f"Dashboard {B.MON[m - 1]} spending", dash[f"F{4 + m}"].value, bucket_month[("ess", m)] + bucket_month[("non", m)])
+        near(f"Dashboard {B.MON[m - 1]} income", dash[f"M{6 + m}"].value, tot[("income", m)])
+        near(f"Chart data {B.MON[m - 1]} expenses", wb[B.DATA][f"C{1 + m}"].value, tot[("ess", m)] + tot[("non", m)])
+
+    # goal progress tabs
+    near("Savings YTD", wb[B.SAVT][f"D{4 + B.SLOTS['sav']}"].value, year_tot("sav"))
+    near("Debt YTD", wb[B.DEBT][f"D{4 + B.SLOTS['debt']}"].value, year_tot("debt"))
+
+    # Income + Expense view: every income and spending row of the year, once
+    log = wb[B.LOG]
+    num = lambda c: sum(x for (x,) in log.iter_rows(min_row=2, min_col=c, max_col=c, values_only=True) if isinstance(x, (int, float)))
+    near("Log income", num(4), year_tot("income"))
+    near("Log expenses", num(8), year_tot("ess", "non"))
 
     # Start Here: row counts and the one deliberately unknown category ("Pet Sitting")
     start = wb[B.S]
@@ -114,11 +137,10 @@ def check(year: int, month: int, tmp: Path) -> list[str]:
         near(f"Start rows {y}", start[f"F{r}"].value, len(data[y]))
         near(f"Start unmapped {y}", start[f"G{r}"].value, 1)
 
-    # Net worth and snapshot agree for the selected month
-    nw, snap = wb[B.NW], wb[B.SNAP]
-    net_row = next(r for r in range(1, nw.max_row + 1) if nw[f"A{r}"].value == "Net worth")
-    snap_row = next(r for r in range(1, snap.max_row + 1) if snap[f"A{r}"].value == "Net worth")
-    near("Snapshot net worth", snap[f"C{snap_row}"].value, nw[f"{B.L(2 + month)}{net_row}"].value or 0)
+    # snapshot agrees with the Net Worth tab for the chosen month
+    snap = wb[B.SNAP]
+    snap_row = next(r for r in range(1, snap.max_row + 1) if snap[f"B{r}"].value == "NET WORTH")
+    near("Snapshot net worth", snap[f"D{snap_row}"].value, net_worth)
     return problems
 
 

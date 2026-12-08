@@ -14,23 +14,29 @@ The same dashboard tabs as the app, as a spreadsheet fed by year tabs of transac
 
 ## Tabs
 
+Laid out to follow the template screenshots the dashboard was designed from.
+
 | Tab | What it is |
 | --- | --- |
-| Start Here | Pick the year and month (every tab follows), see how many rows each year tab has and whether any use a category that isn't in your lists |
-| Financial Snapshot | Balances at the end of the chosen month (from Net Worth) and the bills-at-a-glance grid |
-| Categories & Goals | Your categories in four lists with a monthly plan each, "left to assign", yearly goals with progress |
-| Annual Spending Plan | Plan / actual / difference for every category and month |
-| Month in Review | Snapshot numbers, planned vs. actual, spending summary, top three, reflection boxes |
-| Net Worth | Month-end balances you type in, totals, change, chart |
-| Dashboard Summary | Year to date, month by month, income by type, top threes, charts |
+| Start Here | Pick the year (every tab follows), see how many rows each year tab has and whether any use a category that isn't in your lists |
+| Financial Snapshot | Phase 1: cash, debt and investment accounts with balances from Net Worth. Phase 2: paycheck breakdown and recurring bills. Bills at a glance, four months across |
+| Categories + Goals | Income, investments (qualified and non-qualified), savings, essential and non-essential expenses, debt payoff, each with monthly amounts and annual goals, plus the budget allocation donut |
+| Annual Spending Plan | Plan / Actual / +/− for every line and month, grouped into collapsible sections, totals and monthly average, amount remaining, percent of income summary |
+| Income + Expense | The chosen year's transactions shown in the template's log columns (first 2,500 rows) |
+| Savings + Investments, Debt Payoff Log | Annual goal, year-to-date progress and remaining for each goal |
+| Net Worth | Month-end balances you type in, with month-over-month % change for every account and group |
+| Jan ... Dec | Month in Review: nine snapshot tiles, breakdown charts, spending and goals summaries, rates, and the three-step reflection you fill in |
+| Dashboard Summary | Income, Savings, Investments, Expense, Debt and Net Worth reports. The month dropdown in the Net Worth Report also sets the month for Financial Snapshot |
 | 2025, 2026 ... | One tab per year, in Monarch's export columns: Date, Merchant, Category, Account, Original Statement, Notes, Amount, Tags |
+| Chart Data | Helper numbers for the charts; nothing to type |
 
 ## Good to know
 
-- A transaction only counts if its category is in one of the lists on Categories & Goals. The Check column on each year tab flags the ones that aren't.
+- A transaction only counts if its category is typed into one of the lists on Categories + Goals. The Check column on each year tab flags the ones that aren't.
 - Anything in the "Not counted" list (transfers, card payments) is left out on purpose.
-- Money sent to savings only shows under Financial goals if Monarch has it in a category from list 3. If Monarch calls it "Transfer", re-categorize it there or it stays uncounted.
+- Savings, investments and debt count only money going out in those categories. If Monarch calls a move to savings "Transfer", give it its own category there (for example "Emergency Fund") or it stays uncounted.
 - Each year tab's Check column is filled for 6,000 rows and the formulas read 10,000 (`LAST_ROW` in the builder).
+- Checked by recalculating in LibreOffice. Charts and fonts can shift a little when Google Sheets converts the file.
 
 ## Rebuilding
 
