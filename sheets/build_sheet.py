@@ -29,16 +29,21 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import column_index_from_string as CI
 from openpyxl.utils import get_column_letter as L
 from openpyxl.worksheet.datavalidation import DataValidation
+from openpyxl.worksheet.properties import PageSetupProperties
 
-NAVY, SUB, ZEBRA, LINE, INK, MUTED = "1F3B5C", "DBE7F3", "F6F8FB", "D3DCE7", "1B2533", "5A6878"
+# One calm palette. NAVY is the heading colour (a deep teal now; the name is kept from the first version).
+NAVY, SUB, ZEBRA, LINE, INK, MUTED = "1F4B4F", "E1EDEB", "F6F9F8", "CFDAD8", "1E2A2E", "5B6B6E"
 GOOD, GOOD_BG, BAD, BAD_BG, WARN, WARN_BG = "2E7D4F", "DCF0E3", "B23B3B", "F8E1DF", "9A6A10", "FBEFD6"
-MID, PALE = "3D78B0", "8FB6DC"
-SLICES = ["1F3B5C", "3D78B0", "8FB6DC", "C9DDF0", "2E7D4F", "7FB89A", "5A6878", "B9C4D0", "9A6A10", "E3C27A", "14273D", "6C9BC9"]
-BODY = "Figtree"
+MID, PALE = "3F8A86", "9CCBC4"
+INPUT = "FFF6D1"                       # every cell you type in has this background, on every tab
+SLICES = ["1F4B4F", "3F8A86", "9CCBC4", "E2B04A", "D9795D", "7A6FA8", "5B6B6E", "C7DAD7", "8FB35B", "F1D08A", "2B6F8F", "B9A7D9"]
+BODY = "Lexend"
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 MON = [m[:3] for m in MONTHS]
 MONEY = '"$"#,##0;-"$"#,##0;"–"'
 MONEY2 = '"$"#,##0.00;-"$"#,##0.00'
+MONEY0 = '"$"#,##0;-"$"#,##0'           # whole dollars, zero shown as $0
+DIFF = '"▲ $"#,##0;"▼ $"#,##0;"–"'      # ▲ went your way, ▼ did not (so it does not rely on colour)
 PCT, PCT1 = "0%", "0.0%"
 LAST_ROW = 10000                       # how far down a year tab the formulas look
 YEAR_SLOTS = 12                        # year tabs listed on Start Here
@@ -46,10 +51,32 @@ LOG_ROWS = 2500                        # rows shown on the Income + Expense tab
 
 S, SNAP, CAT, ANN, LOG = "Start Here", "Financial Snapshot", "Categories + Goals", "Annual Spending Plan", "Income + Expense"
 SAVT, DEBT, NW, DASH, DATA = "Savings + Investments", "Debt Payoff Log", "Net Worth", "Dashboard Summary", "Chart Data"
+SETUP, SIMPLE, LOAN, INSIGHTS, RECUR, WISH, TAX, HABITS = ("My Details", "Simple View", "Loan Payoff", "Insights", "Recurring Charges", "Wishlist", "Tax Check",
+                                                           "Money Habits")
 q = lambda name: f"'{name}'"
 YEAR = f"{q(S)}!$C$4"
-MNAME = f"{q(DASH)}!$AH$40"            # the month dropdown on the Net Worth Report
+MNAME = f"{q(S)}!$C$5"                 # the month every tab looks at
+STYLE = f"{q(S)}!$C$6"                 # Whole dollars / Exact (with cents) / Nearest $10
+RD = f"{q(S)}!$C$7"                    # digits for ROUND that go with the style: 0, 2 or -1
+STYLES = ["Whole dollars", "Exact (with cents)", "Nearest $10"]
 MNUM = f"{q(DATA)}!$N$1"
+ROUND_TABS = {SNAP, SAVT, DEBT, DASH, SIMPLE, INSIGHTS, RECUR, WISH, *MON}
+
+# My Details: the one place for pay, household and home loan facts. label -> row (income #1 in C, income #2 in D)
+SD = {"name": 6, "paid": 7, "periods": 8, "gross": 9, "fed": 10, "ss": 11, "medicare": 12, "state": 13, "sdi": 14, "medical": 15, "dental": 16, "vision": 17,
+      "hsa": 18, "retire": 19, "other": 20, "net": 21, "stub": 22, "check": 23,
+      "status": 26, "kids": 27, "home": 31, "bal": 32, "asof": 33, "rate": 34, "end": 35, "pay_typed": 36, "pay": 37, "escrow": 38, "proptax": 39}
+PAID = ["Employee (tax taken out)", "Self-employed (no tax taken out)"]
+
+
+# cells on the Loan Payoff tab that other tabs and the Sheets script read
+LOAN_IN = {"bal": "$C$5", "rate": "$C$6", "asof": "$C$7", "end": "$C$8", "pay": "$C$9", "monthly": "$C$12", "start": "$C$13", "yearly": "$C$14", "ymonth": "$C$15",
+           "lump": "$C$16", "lump_date": "$C$17", "sooner_years": "$C$21", "less_interest": "$C$25"}
+LOAN_OUT = {"bal": "$C$5", "saved": "$E$6", "sooner": "$G$6", "end1": "$I$6", "newpay": "$K$6", "end0": "$E$10", "int0": "$G$10", "int1": "$I$10", "months": "$K$10"}
+
+
+def sd(key, col="C"):
+    return f"{q(SETUP)}!${col}${SD[key]}"
 
 # The lists on Categories + Goals: key, label on the Annual tab, slots, starter names (Monarch's default categories)
 SECTIONS = [
@@ -81,7 +108,7 @@ SAMPLE = {"Paychecks": ("Income", 7400, 3700), "Business Income": ("Income", 450
           "Mortgage": (2400,), "Gas & Electric": (190,), "Water": (75,), "Internet & Cable": (80,), "Phone": (95,), "Groceries": (900,), "Insurance": (280,), "Gas": (240,),
           "Medical": (120,), "Home Improvement": (450,), "Restaurants & Bars": (350,), "Coffee Shops": (60,), "Shopping": (250,), "Clothing": (150,),
           "Entertainment & Recreation": (150,), "Travel & Vacation": (300,), "Personal": (120,), "Gifts": (150,), "Miscellaneous": (105,),
-          "Emergency Fund": (1000, 12000), "Trip Fund": (650, 6000), "Roth IRA": (1166, 14000), "Brokerage": (1300, 15600),
+          "Emergency Fund": (1000, 12000, "Six months of bills"), "Trip Fund": (650, 6000, "Italy in June"), "Roth IRA": (1166, 14000), "Brokerage": (1300, 15600),
           "Student Loans": (14500, .055, 400, 134, 6400), "Loan Repayment": (18500, .049, 485, 0, 5820), "Visa Payoff": (3200, .229, 100, 200, 3200)}
 
 thin = Side(style="thin", color=LINE)
@@ -92,11 +119,20 @@ def fill(c):
     return PatternFill("solid", start_color=c, end_color=c)
 
 
-def put(ws, ref, value=None, *, bold=False, color=INK, bg=None, fmt=None, align=None, size=10, italic=False, border=True, wrap=False, font=BODY, valign="center"):
+def put(ws, ref, value=None, *, bold=False, color=INK, bg=None, fmt=None, align=None, size=10, italic=False, border=True, wrap=False, font=BODY, valign="center",
+        inp=False, exact=False):
+    """inp marks a cell the person types in. On the display tabs money formulas follow the number style chosen on Start Here."""
     c = ws[ref]
+    if inp:
+        bg = INPUT
+    if ws.title in ROUND_TABS and fmt in (MONEY, MONEY2) and not exact:
+        if isinstance(value, str) and value.startswith("="):
+            value = f"=IFERROR(ROUND({value[1:]},{RD}),{value[1:]})"
+        if fmt == MONEY2:
+            fmt = MONEY0
     if value is not None:
         c.value = value
-    c.font = Font(name=font, bold=bold, color=color, size=size, italic=italic)
+    c.font = Font(name=font, bold=bold, color=color, size=max(size, 9), italic=italic)
     if bg:
         c.fill = fill(bg)
     if fmt:
@@ -206,8 +242,9 @@ NW_GROUPS = [  # key, title, slots, asset?, sample accounts (name, purpose, star
     ("cash", "Cash Accounts", 8, True, [("Home Checking", "Bills & everyday spending", 7200, -60, 300), ("Ally Savings", "Emergency fund + trip fund", 9800, 1650, 150)]),
     ("qual", "Qualified Accounts", 6, True, [("Roth IRA (you)", "Retirement", 33500, 780, 500), ("Roth IRA (her)", "Retirement", 17700, 520, 400), ("401(k)", "Retirement", 70500, 1800, 1400)]),
     ("nonq", "Non-Qualified Accounts", 6, True, [("Brokerage", "Long-term", 21600, 1500, 800)]),
-    ("phys", "Physical Assets", 4, True, [("Home", "Your estimate", 456000, 700, 0), ("Car", "Your estimate", 21000, -250, 0)]),
-    ("debt", "Non-Credit Card Debt", 6, False, [("Mortgage", .061, 318000, -520, 0), ("Car loan", .049, 18500, -420, 0), ("Student loan", .055, 14500, -470, 0)]),
+    # the first slot of these two groups is the home and its mortgage, fed from My Details
+    ("phys", "Physical Assets", 4, True, [None, ("Car", "Your estimate", 21000, -250, 0)]),
+    ("debt", "Non-Credit Card Debt", 6, False, [None, ("Car loan", .049, 18500, -420, 0), ("Student loan", .055, 14500, -470, 0)]),
     ("ccd", "Credit Card Debt", 5, False, [("Chase Visa", .229, 3200, -300, 0)]),
 ]
 
@@ -297,50 +334,131 @@ def col_ref(ws, col, r0, r1):
 
 
 # --------------------------------------------------------------------------- Start Here
+TAB_GUIDE = [
+    (S, "This page. Pick the year and month, and see whether anything needs fixing."),
+    (SETUP, "Type your pay, household and home loan facts once. Other tabs read them from here."),
+    (SIMPLE, "Five numbers for the month, each with one plain sentence. Start here if the other tabs feel like a lot."),
+    (SNAP, "What you own and owe right now, your paychecks and regular bills, and the bills that only come some months."),
+    (CAT, "Your budget. Every category goes in one list, with the amount you plan for a month."),
+    (ANN, "The whole year, month by month: plan, actual, and the difference. Calculated for you."),
+    (LOG, "Every transaction of the chosen year in one list. Calculated for you."),
+    (SAVT, "How far along each savings and investing goal is."),
+    (DEBT, "How far along each debt payoff goal is."),
+    (LOAN, "What happens to a loan if you pay extra, and how much extra it takes to finish sooner."),
+    (NW, "Each account's balance at the end of every month. This is what net worth is worked out from."),
+    ("Jan to Dec", "One page per month: totals, charts, and a short review to fill in."),
+    (DASH, "Charts for the year: income, spending, savings, investing, debt and net worth."),
+    (INSIGHTS, "Plain sentences about what stands out: categories higher than usual, and how your split compares with a common guideline."),
+    (RECUR, "Charges that come back again and again, with what each costs in a year."),
+    (WISH, "Things you want to buy, and how much to set aside each month to get them by a date."),
+    (TAX, "A rough guess at whether you will get a federal refund or owe at tax time."),
+    (HABITS, "A short checklist of money habits, tied to your own numbers where possible."),
+    ("2026, 2025 ...", "Your transactions, one tab per year. Paste or import them here."),
+    (DATA, "Workings for the charts. Nothing to type."),
+]
+
+
 def build_start(wb, years):
     ws = wb.active
     ws.title = S
     ws.sheet_view.showGridLines = False
-    mput(ws, "B1:H1", "Home Money Dashboard", bold=True, italic=True, color=NAVY, size=22, border=False, font="Playfair Display")
+    mput(ws, "B1:H1", "Home Money Dashboard", bold=True, color=NAVY, size=22, border=False)
     ws.row_dimensions[1].height = 40
-    widths(ws, {"A": 2, "B": 22, "C": 16, "D": 4, "E": 14, "F": 18, "G": 26, "H": 44})
+    widths(ws, {"A": 2, "B": 24, "C": 22, "D": 4, "E": 14, "F": 16, "G": 18, "H": 62})
     bar(ws, "B3:C3", "What to look at")
     put(ws, "B4", "Year", bold=True)
-    put(ws, "C4", max(years), bold=True, bg=WARN_BG, align="center", size=12)
-    mput(ws, "B5:C6", "Change the yellow cell and every tab follows. The month for the Financial Snapshot and the Net Worth Report is the dropdown on Dashboard Summary.",
-         color=MUTED, italic=True, wrap=True, size=9)
-    ws.row_dimensions[5].height = ws.row_dimensions[6].height = 28
+    put(ws, "C4", max(years), bold=True, inp=True, align="center", size=12)
+    put(ws, "B5", "Month", bold=True)
+    put(ws, "C5", "January", bold=True, inp=True, align="center", size=12)
+    put(ws, "B6", "Show numbers as", bold=True)
+    put(ws, "C6", STYLES[0], bold=True, inp=True, align="center")
+    put(ws, "B7", "(rounding digits, calculated)", color=MUTED, size=9)
+    put(ws, "C7", f'=IF(C6="{STYLES[1]}",2,IF(C6="{STYLES[2]}",-1,0))', color=MUTED, size=9, align="center")
+    mput(ws, "B8:C11", "Change a yellow cell and every tab follows. Rounding only changes what you see on the summary tabs. Your transactions, the Annual Spending Plan "
+         "and Net Worth always stay exact, so rounded lines may not add up to the rounded total.", color=MUTED, wrap=True, size=9, valign="top")
+    for kind, f1, cell in (("list", f"=$E$5:$E${4 + YEAR_SLOTS}", "C4"), ("list", '"' + ",".join(MONTHS) + '"', "C5"), ("list", '"' + ",".join(STYLES) + '"', "C6")):
+        dv = DataValidation(type=kind, formula1=f1, allow_blank=False)
+        ws.add_data_validation(dv)
+        dv.add(cell)
 
     bar(ws, "E3:H3", "Your year tabs")
-    for c, t in zip("EFGH", ["Year tab", "Transactions", "Not in Categories", ""]):
+    for c, t in zip("EFGH", ["Year tab", "Transactions", "Need a category", "What to do"]):
         head(ws, f"{c}4", t)
     for i in range(YEAR_SLOTS):
         r = 5 + i
-        put(ws, f"E{r}", years[i] if i < len(years) else None, align="center", bold=True)
+        put(ws, f"E{r}", years[i] if i < len(years) else None, align="center", bold=True, inp=True)
         tab = f'INDIRECT("\'"&$E{r}&"\'!'
         put(ws, f"F{r}", f'=IF($E{r}="","",IFERROR(COUNTA({tab}$A$2:$A${LAST_ROW}")),"no tab with this name"))', align="center")
         put(ws, f"G{r}", f'=IF($E{r}="","",IFERROR(COUNTIF({tab}$I$2:$I${LAST_ROW}"),"?*"),""))', align="center")
-        put(ws, f"H{r}", f'=IF(OR($E{r}="",G{r}=""),"",IF(G{r}=0,"All sorted ✓","Filter column I on that tab to see which, then add those names to Categories + Goals"))', color=MUTED, wrap=True)
-    ws.conditional_formatting.add(f"G5:G{4 + YEAR_SLOTS}", CellIsRule(operator="greaterThan", formula=["0"], fill=fill(WARN_BG), font=Font(color=WARN, bold=True)))
-    ydv = DataValidation(type="list", formula1=f"=$E$5:$E${4 + YEAR_SLOTS}", allow_blank=False)
-    ws.add_data_validation(ydv)
-    ydv.add("C4")
+        first = f'INDEX({tab}$C$2:$C${LAST_ROW}"),MATCH("add*",{tab}$I$2:$I${LAST_ROW}"),0))'
+        put(ws, f"H{r}", f'=IF(OR($E{r}="",G{r}=""),"",IF(G{r}=0,"All sorted ✓",IFERROR("Not counted yet. Next one to add on Categories + Goals:  "&{first},"")))', wrap=True, size=9)
+    rng = f"G5:H{4 + YEAR_SLOTS}"
+    ws.conditional_formatting.add(rng, FormulaRule(formula=["N($G5)>0"], fill=fill(BAD_BG), font=Font(color=BAD, bold=True)))
+    ws.conditional_formatting.add(f"F5:F{4 + YEAR_SLOTS}", FormulaRule(formula=['ISTEXT($F5)*($F5<>"")'], fill=fill(BAD_BG), font=Font(color=BAD, bold=True)))
 
-    h = 7 + YEAR_SLOTS
-    bar(ws, f"B{h}:H{h}", "How to use it")
-    steps = [
-        "1.  In Monarch: Transactions → the download arrow → Download CSV. Open the file.",
-        "2.  Copy that year's rows (not the header) and paste them into cell A2 of the matching year tab (2025, 2026 ...). The columns already match Monarch's file.",
-        "3.  For a new year: right-click a year tab → Duplicate, rename it to the year (just 2027), clear rows 2 down in columns A–H, and type 2027 in the Year tab list above.",
-        "4.  On Categories + Goals, type every category you use in Monarch into the list where it belongs (income, essential, non-essential, savings, investments, debt) with a monthly amount.",
-        "5.  If the 'Not in Categories' count above is more than 0, some transactions use a category that isn't in the lists yet, so they aren't being counted.",
-        "6.  Savings, investments and debt only count money going out in those categories. If Monarch calls a move to savings 'Transfer', give it its own category there (for example 'Emergency Fund').",
-        "7.  Net Worth balances, the bills on Financial Snapshot and the reflections on the month tabs are typed in by hand; Monarch's transaction file doesn't carry them.",
-        "Only type in cells with a white background. Everything shaded is a formula.",
-    ]
-    for i, t in enumerate(steps):
-        mput(ws, f"B{h + 1 + i}:H{h + 1 + i}", t, wrap=True, border=False, bold=(i == len(steps) - 1))
-        ws.row_dimensions[h + 1 + i].height = 30
+    r = 6 + YEAR_SLOTS
+
+    def section(title):
+        nonlocal r
+        r += 1
+        bar(ws, f"B{r}:H{r}", title)
+        r += 1
+
+    def line(text, bold=False, h=20, bg=None):
+        nonlocal r
+        mput(ws, f"B{r}:H{r}", text, wrap=True, border=False, bold=bold, bg=bg)
+        ws.row_dimensions[r].height = h
+        r += 1
+
+    section("What this is for")
+    line("To show where your money went, whether it matched your plan, and what you own and owe. You bring the transactions. The tabs do the adding up.", h=22)
+    section("The colours mean the same thing on every tab")
+    put(ws, f"B{r}", "Yellow", inp=True, bold=True, align="center")
+    mput(ws, f"C{r}:H{r}", "You type here. Nothing else needs typing.", border=False)
+    r += 1
+    put(ws, f"B{r}", "White or grey", bg=ZEBRA, bold=True, align="center")
+    mput(ws, f"C{r}:H{r}", "Calculated for you. Leave these alone.", border=False)
+    r += 1
+    put(ws, f"B{r}", "▲ green", bg=GOOD_BG, color=GOOD, bold=True, align="center")
+    mput(ws, f"C{r}:H{r}", "Went your way: spent less than planned, or earned or saved more than planned.", border=False)
+    r += 1
+    put(ws, f"B{r}", "▼ red", bg=BAD_BG, color=BAD, bold=True, align="center")
+    mput(ws, f"C{r}:H{r}", "Needs a look: spent more than planned, earned or saved less, or something is missing.", border=False)
+    r += 1
+    section("First time: set it up (about 20 minutes)")
+    for t in ["1.  Open My Details. Fill in the yellow cells from a pay stub and your mortgage statement. Skip anything you don't have.",
+              "2.  Bring in your transactions. In Google Sheets use the menu Home Money → Import transactions. Or paste rows straight into a year tab (see the columns below).",
+              "3.  Open Categories + Goals. Put every category your transactions use into one list: income, essential, non-essential, savings, investing or debt.",
+              "4.  Come back to this page. If a year shows red under 'Need a category', add the named category to a list. Repeat until it says All sorted ✓.",
+              "5.  On Categories + Goals, type the amount you plan for each category in a normal month.",
+              "6.  Open Net Worth. Type each account's balance for the end of each month."]:
+        line(t)
+    section("Every month (about 10 minutes)")
+    for t in ["1.  Import or paste the new transactions.",
+              "2.  Type the month-end balances on Net Worth.",
+              "3.  Set the Month above. Read Simple View first, then that month's tab, and answer its review questions if you like."]:
+        line(t)
+    section("Every new year")
+    line("In Google Sheets use the menu Home Money → Add a new year. It makes the year tab, lists it above, and keeps last year's Net Worth as its own tab.")
+    line("Without the menu: right-click a year tab → Duplicate, rename it to the year (just 2027), clear rows 2 down in columns A to H, and type 2027 in the yellow list above.")
+    section("Where your transactions can come from")
+    line("Home Money → Import transactions reads exports from Monarch, YNAB, Rocket Money, Copilot, Quicken Simplifi and Tiller, and any bank file that has a date, "
+         "a description and an amount. It recognises the file from its column names.", h=34)
+    line("Pasting by hand: a year tab's columns are Date, Merchant, Category, Account, Original Statement, Notes, Amount, Tags. That is Monarch's order. "
+         "Money coming in is a positive amount and money going out is negative. Order doesn't matter: nothing depends on how the rows are sorted.", h=34)
+    line("Your budget does not come from Monarch or any other program. Categories and planned amounts live on Categories + Goals. "
+         "A transaction counts when its category name matches a name in one of those lists.", h=34)
+    section("What each tab is for")
+    for name, what in TAB_GUIDE:
+        put(ws, f"B{r}", name, bold=True, size=9, bg=ZEBRA)
+        mput(ws, f"C{r}:H{r}", what, size=9, wrap=True)
+        r += 1
+    section("Good to know")
+    for t in ["Savings, investing and debt lists only count money going out in those categories. If your bank program calls a move to savings 'Transfer', "
+              "give that move its own category (for example 'Emergency fund').",
+              "Categories in the Not Counted list on Categories + Goals are ignored on purpose: moves between your own accounts and credit card payments.",
+              "The Home Money menu only exists in Google Sheets, after the one-time script paste described in the README. Everything else works without it."]:
+        line(t, h=30)
     return ws
 
 
@@ -355,10 +473,10 @@ def listblock(ws, key, heads, fmts, sample, total_cols=()):
     for i in range(SLOTS[key]):
         r = first + i
         nm = names[i] if i < len(names) else None
-        put(ws, f"{cols[0]}{r}", nm, bold=True, size=9)
+        put(ws, f"{cols[0]}{r}", nm, bold=True, size=9, inp=True)
         vals = SAMPLE.get(nm, ()) if sample else ()
         for j, c in enumerate(cols[1:]):
-            put(ws, f"{c}{r}", vals[j] if j < len(vals) else None, fmt=fmts[j], align="right" if fmts[j] else "center", size=9)
+            put(ws, f"{c}{r}", vals[j] if j < len(vals) else None, fmt=fmts[j], align="right" if fmts[j] else "left", size=9, inp=True)
     t = first + SLOTS[key]
     put(ws, f"{cols[0]}{t}", "Total", bold=True, bg=SUB, color=NAVY, size=9)
     for j, c in enumerate(cols[1:]):
@@ -369,11 +487,11 @@ def listblock(ws, key, heads, fmts, sample, total_cols=()):
 def build_categories(wb, sample):
     ws = wb.create_sheet(CAT)
     ws.sheet_view.showGridLines = False
-    widths(ws, {"A": 2, "B": 28, "C": 15, "D": 15, "E": 15, "F": 28, "G": 15, "H": 15, "I": 2, "J": 28, "K": 14, "L": 14, "M": 14, "N": 14, "O": 14, "P": 2, "Q": 28, "R": 30})
+    widths(ws, {"A": 2, "B": 28, "C": 15, "D": 15, "E": 15, "F": 28, "G": 15, "H": 15, "I": 2, "J": 28, "K": 14, "L": 14, "M": 26, "N": 14, "O": 14, "P": 2, "Q": 28, "R": 30})
     mput(ws, "B2:C2", "CURRENT YEAR", bold=True, color=NAVY, align="center", size=12)
     mput(ws, "B3:C3", f"={YEAR}", bold=True, color=NAVY, align="center", size=14, bg=ZEBRA)
     mput(ws, "D2:E3", "What would you like your net worth to be at the end of this calendar year?", bold=True, italic=True, color=NAVY, align="center", wrap=True, size=9)
-    mput(ws, "F2:F3", 380000 if sample else None, bold=True, color=NAVY, align="center", size=13, fmt=MONEY)
+    mput(ws, "F2:F3", 380000 if sample else None, bold=True, color=NAVY, align="center", size=13, fmt=MONEY, inp=True)
     ws.row_dimensions[2].height = ws.row_dimensions[3].height = 24
 
     bar(ws, "B5:E5", "INCOME")
@@ -382,8 +500,8 @@ def build_categories(wb, sample):
     listblock(ws, "qual", ["QUALIFIED investment account (retirement)", "Monthly contribution", "Annual goal amount"], [MONEY, MONEY], sample, (0, 1))
     put(ws, "E20", None, bg=SUB)
     listblock(ws, "nonq", ["NON-QUALIFIED investment account", "Monthly contribution", "Annual goal amount"], [MONEY, MONEY], sample, (0, 1))
-    bar(ws, "J19:L19", "SAVINGS")
-    listblock(ws, "sav", ["Cash account", "Monthly contribution", "Annual goal amount"], [MONEY, MONEY], sample, (0, 1))
+    bar(ws, "J19:M19", "SAVINGS")
+    listblock(ws, "sav", ["Cash savings goal", "Monthly contribution", "Annual goal amount", "What it's for"], [MONEY, MONEY, None], sample, (0, 1))
     bar(ws, "B33:G33", "MONTHLY EXPENSES")
     te = listblock(ws, "ess", ["Essential expenses", "Monthly spend target"], [MONEY], sample, (0,))
     listblock(ws, "non", ["Non-essential expenses", "Monthly spend target"], [MONEY], sample, (0,))
@@ -422,8 +540,8 @@ def build_categories(wb, sample):
     head(ws, "Q6", "Category (moves between your own accounts)")
     head(ws, "R6", "Note")
     for i in range(SKIP_SLOTS):
-        put(ws, f"Q{7 + i}", SKIP[i] if i < len(SKIP) else None, bold=True, size=9)
-        put(ws, f"R{7 + i}", None, size=9)
+        put(ws, f"Q{7 + i}", SKIP[i] if i < len(SKIP) else None, bold=True, size=9, inp=True)
+        put(ws, f"R{7 + i}", None, size=9, inp=True)
     return ws
 
 
@@ -433,7 +551,9 @@ def build_annual(wb):
     ws.sheet_view.showGridLines = False
     ws.sheet_properties.outlinePr.summaryBelow = False
     ws.sheet_properties.outlinePr.summaryRight = False
-    mput(ws, "A1:H1", f'="Annual Spending Plan · "&{YEAR}', bold=True, italic=True, color=NAVY, size=20, border=False, font="Playfair Display")
+    mput(ws, "A1:H1", f'="Annual Spending Plan · "&{YEAR}', bold=True, color=NAVY, size=20, border=False)
+    mput(ws, "I1:AK1", "Plan comes from Categories + Goals. To change one month only, type over that month's Plan cell.   ▲ went your way   ▼ needs a look",
+         color=MUTED, size=9, border=False)
     ws.row_dimensions[1].height = 36
     ws.column_dimensions["A"].width = 30
     put(ws, "A2", "helper row (month start, next month, rows found)", color=MUTED, size=8, border=False)
@@ -445,7 +565,7 @@ def build_annual(wb):
         ws[f"{a}2"] = f"=DATE({YEAR},{m + 2},1)"
         ws[f"{d}2"] = f'=COUNTIFS({yr("A")},">="&{p}2,{yr("A")},"<"&{a}2)'
         for c in (p, a, d):
-            ws.column_dimensions[c].width = 10.5
+            ws.column_dimensions[c].width = 11.5
         bar(ws, f"{p}3:{d}3", MONTHS[m], size=10)
         for c, t in zip((p, a, d), ("Plan", "Actual", "+/−")):
             put(ws, f"{c}4", t, bold=True, bg=NAVY, color="FFFFFF", align="center", size=9)
@@ -479,7 +599,7 @@ def build_annual(wb):
             kw = dict(bold=True, bg=SUB, color=NAVY, fmt=MONEY, size=9)
             put(ws, f"{p}{t}", f"=SUM({p}{first}:{p}{last})", **kw)
             put(ws, f"{a}{t}", f'=IF({d}$2=0,"",SUM({a}{first}:{a}{last}))', **kw)
-            put(ws, f"{d}{t}", f'=IF({a}{t}="","",{p}{t}-{a}{t})' if spend else f'=IF({a}{t}="","",{a}{t}-{p}{t})', **kw)
+            put(ws, f"{d}{t}", f'=IF({a}{t}="","",{p}{t}-{a}{t})' if spend else f'=IF({a}{t}="","",{a}{t}-{p}{t})', **{**kw, "fmt": DIFF})
             when = f'{yr("A")},">="&{p}$2,{yr("A")},"<"&{a}$2'
             for i, r in enumerate(info["rows"]):
                 if key == "income":
@@ -490,7 +610,7 @@ def build_annual(wb):
                     act = f'-SUMIFS({yr("G")},{yr("C")},$A{r},{when},{yr("G")},"<0")'
                 put(ws, f"{p}{r}", f'=IF($A{r}="","",{cplan(key, i)})', fmt=MONEY, size=9)
                 put(ws, f"{a}{r}", f'=IF(OR($A{r}="",{d}$2=0),"",{act})', fmt=MONEY, size=9, bg=ZEBRA)
-                put(ws, f"{d}{r}", f'=IF({a}{r}="","",{p}{r}-{a}{r})' if spend else f'=IF({a}{r}="","",{a}{r}-{p}{r})', fmt=MONEY, size=9)
+                put(ws, f"{d}{r}", f'=IF({a}{r}="","",{p}{r}-{a}{r})' if spend else f'=IF({a}{r}="","",{a}{r}-{p}{r})', fmt=DIFF, size=9)
             rng = f"{d}{t}:{d}{last}"                # green when it went your way: under on spending, over on income and goals
             ws.conditional_formatting.add(rng, CellIsRule(operator="greaterThan", formula=["0.5"], fill=fill(GOOD_BG), font=Font(color=GOOD)))
             ws.conditional_formatting.add(rng, CellIsRule(operator="lessThan", formula=["-0.5"], fill=fill(BAD_BG), font=Font(color=BAD)))
@@ -507,7 +627,9 @@ def build_annual(wb):
         kw = dict(bold=True, bg=SUB, color=NAVY, fmt=MONEY, size=9)
         put(ws, f"{p}{x}", f"={p}{e}+{p}{n}", **kw)
         put(ws, f"{a}{x}", f'=IF({d}$2=0,"",N({a}{e})+N({a}{n}))', **kw)
-        put(ws, f"{d}{x}", f'=IF({a}{x}="","",{p}{x}-{a}{x})', **kw)
+        put(ws, f"{d}{x}", f'=IF({a}{x}="","",{p}{x}-{a}{x})', **{**kw, "fmt": DIFF})
+        ws.conditional_formatting.add(f"{d}{x}", CellIsRule(operator="greaterThan", formula=["0.5"], fill=fill(GOOD_BG), font=Font(color=GOOD, bold=True)))
+        ws.conditional_formatting.add(f"{d}{x}", CellIsRule(operator="lessThan", formula=["-0.5"], fill=fill(BAD_BG), font=Font(color=BAD, bold=True)))
         out_p = "-".join(f"{p}{AR[k]['total']}" for k in ORDER[1:])
         out_a = "-".join(f"N({a}{AR[k]['total']})" for k in ORDER[1:])
         kw = dict(bold=True, fmt=MONEY, align="center", size=11, bg=GOOD_BG, color=GOOD)
@@ -547,61 +669,95 @@ def build_networth(wb, sample):
     ws = wb.create_sheet(NW)
     ws.sheet_view.showGridLines = False
     ws.sheet_properties.outlinePr.summaryBelow = False
-    ws.column_dimensions["A"].width = 30
+    ws.column_dimensions["A"].width = 36
     ws.column_dimensions["B"].width = 14
-    mput(ws, "A1:Z1", "Type each account's balance on the last day of the month (debts as positive numbers). One year per tab: for a new year, duplicate this tab and clear the white cells.",
-         color=MUTED, italic=True, border=False, size=9)
+    mput(ws, "A1:Z1", "Type each account's balance on the last day of the month, in the yellow cells (debts as positive numbers). "
+         "The home and its mortgage come from My Details and appear once the home's value is filled in there.", color=MUTED, border=False, size=9)
+    mput(ws, "A2:Z2", f'=IF(AND({sd("bal")}<>"",{sd("home")}=""),"▼ Your home loan is on My Details but the home\'s value is not. Add the value there and both will be counted here.","")',
+         color=BAD, bold=True, border=False, size=9)
     put(ws, "A3", None, bg=NAVY)
     put(ws, "B3", "December of Prior Year", bold=True, bg=NAVY, color="FFFFFF", align="center", wrap=True, size=9)
     ws.row_dimensions[3].height = 32
     for m in range(12):
         v, c = vc(m), L(4 + 2 * m)
         put(ws, f"{v}3", MONTHS[m], bold=True, bg=NAVY, color="FFFFFF", align="center", size=11)
-        put(ws, f"{c}3", "MoM % Change", bold=True, bg="B9C4D0", color="FFFFFF", align="center", wrap=True, size=7, italic=True)
+        put(ws, f"{c}3", "change", bold=True, bg="B9C4D0", color="FFFFFF", align="center", wrap=True, size=9, italic=True)
         ws.column_dimensions[v].width = 15
         ws.column_dimensions[c].width = 7
 
-    def row(r, label, formula, strong, bg, size=10, indent=False):
-        put(ws, f"A{r}", label, bold=strong, bg=bg, color=NAVY if strong else INK, size=size)
+    def row(r, label, formula, strong, bg, size=10, typed=False):
+        put(ws, f"A{r}", label, bold=strong, bg=bg, color=NAVY if strong else INK, size=size, inp=typed)
         for m in range(-1, 12):
             v = vc(m)
-            put(ws, f"{v}{r}", formula(v) if formula else None, bold=strong, bg=bg, color=NAVY if strong else INK, fmt=MONEY2, size=size if strong else 9)
+            put(ws, f"{v}{r}", formula(v, m) if formula else None, bold=strong, bg=bg, color=NAVY if strong else INK, fmt=MONEY, size=size if strong else 9, inp=typed)
             if m >= 0:
                 c, prev = L(4 + 2 * m), vc(m - 1)
-                put(ws, f"{c}{r}", f'=IF(OR({v}{r}="",{prev}{r}="",N({prev}{r})=0),"",{v}{r}/{prev}{r}-1)', fmt=PCT, italic=True, size=8, bg="EEF1F5", color=MUTED, align="center")
+                put(ws, f"{c}{r}", f'=IF(OR({v}{r}="",{prev}{r}="",N({prev}{r})=0),"",{v}{r}/{prev}{r}-1)', fmt=PCT, italic=True, size=9, bg="EEF1F5", color=MUTED, align="center")
+
+    # a month "has happened" on this tab once any cash or investment balance is typed for it
+    lo, hi = NR["cash"]["total"], NR["nonq"]["rows"][-1]
+    typed_in = lambda v: f"COUNT({v}{lo}:{v}{hi})>0"
+    home_r, mort_r = NR["phys"]["rows"][0], NR["debt"]["rows"][0]
+    home, bal, rate, pay, asof = sd("home"), sd("bal"), sd("rate"), sd("pay"), sd("asof")
+
+    def home_value(v, _m):
+        return f'=IF(AND({home}<>"",{typed_in(v)}),{home},"")'
+
+    def mortgage(v, m):
+        k = f"(({YEAR}{'-1' if m < 0 else ''}-YEAR({asof}))*12+{12 if m < 0 else m + 1}-MONTH({asof}))"       # months from the "as of" date to this month end
+        i = f"({rate}/12)"
+        est = f"IF({rate}=0,{bal}-{pay}*{k},{bal}*(1+{i})^{k}-{pay}*((1+{i})^{k}-1)/{i})"
+        return f'=IF(AND($A{mort_r}<>"",{typed_in(v)}),MAX(0,ROUND({est},2)),"")'
 
     rnd = random.Random(5)
     for side, top_key, label in ((True, "assets", "TOTAL ASSETS"), (False, "liab", "TOTAL LIABILITIES")):
         groups = [g for g in NW_GROUPS if g[3] == side]
-        lo, hi = NR[groups[0][0]]["total"], NR[groups[-1][0]]["rows"][-1]
+        glo, ghi = NR[groups[0][0]]["total"], NR[groups[-1][0]]["rows"][-1]
         tot = ",".join("{v}" + str(NR[g[0]]["total"]) for g in groups)
-        row(NR[top_key], label, lambda v, lo=lo, hi=hi, tot=tot: f'=IF(COUNT({v}{lo}:{v}{hi})=0,"",SUM({tot.replace("{v}", v)}))', True, PALE, 10)
+        row(NR[top_key], label, lambda v, _m, lo=glo, hi=ghi, tot=tot: f'=IF(COUNT({v}{lo}:{v}{hi})=0,"",SUM({tot.replace("{v}", v)}))', True, PALE, 10)
         for key, title, slots, _a, accounts in groups:
             info = NR[key]
             a, b = info["rows"][0], info["rows"][-1]
-            row(info["total"], title, lambda v, a=a, b=b: f'=IF(COUNT({v}{a}:{v}{b})=0,"",SUM({v}{a}:{v}{b}))', True, SUB)
+            row(info["total"], title, lambda v, _m, a=a, b=b: f'=IF(COUNT({v}{a}:{v}{b})=0,"",SUM({v}{a}:{v}{b}))', True, SUB)
             for i, r in enumerate(info["rows"]):
-                acct = accounts[i] if sample and i < len(accounts) else None
-                row(r, acct[0] if acct else None, None, False, None)
                 ws.row_dimensions[r].outlineLevel = 1
+                if r == home_r:
+                    row(r, f'=IF({home}="","","Home (from My Details)")', home_value, False, ZEBRA)
+                    continue
+                if r == mort_r:
+                    row(r, f'=IF(OR({home}="",{bal}="",{asof}=""),"","Mortgage (estimated from My Details)")', mortgage, False, ZEBRA)
+                    continue
+                acct = accounts[i] if sample and i < len(accounts) else None
+                row(r, acct[0] if acct else None, None, False, None, typed=True)
                 if acct:
-                    bal = acct[2]
-                    ws[f"B{r}"] = bal
+                    bal_ = acct[2]
+                    ws[f"B{r}"] = bal_
                     for m in range(10):
-                        bal = max(bal + acct[3] + (rnd.randint(-acct[4], acct[4]) if acct[4] else 0), 0)
-                        ws[f"{vc(m)}{r}"] = bal
+                        bal_ = max(bal_ + acct[3] + (rnd.randint(-acct[4], acct[4]) if acct[4] else 0), 0)
+                        ws[f"{vc(m)}{r}"] = bal_
     ta, tl, net = NR["assets"], NR["liab"], NR["net"]
-    row(net, "NET WORTH", lambda v: f'=IF(AND({v}{ta}="",{v}{tl}=""),"",N({v}{ta})-N({v}{tl}))', True, PALE, 10)
+    row(net, "NET WORTH", lambda v, _m: f'=IF(AND({v}{ta}="",{v}{tl}=""),"",N({v}{ta})-N({v}{tl}))', True, PALE, 10)
     ws.row_dimensions[net].height = 24
     ws.freeze_panes = "B4"
     return ws
 
 
 # --------------------------------------------------------------------------- Financial Snapshot
+BILLS = []                              # first row of each Recurring Bills block on the snapshot
+SNAP_ROWS = {}                          # Net Worth row -> the snapshot row that shows it
+GLANCE_LINES = 6
+GLANCE_TOP = {"ess": 5, "non": 5 + 3 * (GLANCE_LINES + 4) + 3}
+
+
+def glance_at(kind, m):
+    """Bills at a Glance: first column and header row of month m (0-11) in the essential or non-essential block."""
+    return "GKOS"[m % 4], GLANCE_TOP[kind] + (m // 4) * (GLANCE_LINES + 4)
+
+
 def build_snapshot(wb, sample):
     ws = wb.create_sheet(SNAP)
     ws.sheet_view.showGridLines = False
-    widths(ws, {"A": 2, "B": 28, "C": 26, "D": 16, "E": 34, "F": 3, "J": 2, "N": 2, "R": 2, "V": 3, "W": 24})
+    widths(ws, {"A": 2, "B": 30, "C": 26, "D": 18, "E": 34, "F": 3, "J": 2, "N": 2, "R": 2, "V": 3})
     for c in "GKOS":
         ws.column_dimensions[c].width = 20
         ws.column_dimensions[L(CI(c) + 1)].width = 11
@@ -611,7 +767,7 @@ def build_snapshot(wb, sample):
     ws.row_dimensions[1].height = 30
     bar(ws, "B3:E3", "PHASE 1: CURRENT SITUATION")
     r = 4
-    purposes = {g[0]: [a[1] for a in g[4]] for g in NW_GROUPS}
+    purposes = {g[0]: [a[1] if a else None for a in g[4]] for g in NW_GROUPS}
 
     def group(key, heads, note=None, pct=False):
         nonlocal r
@@ -624,9 +780,15 @@ def build_snapshot(wb, sample):
         for i, nr in enumerate(NR[key]["rows"]):
             put(ws, f"B{r}", f'=IF({q(NW)}!$A{nr}="","",{q(NW)}!$A{nr})', bold=True, size=9, bg=ZEBRA)
             v = purposes[key][i] if sample and i < len(purposes[key]) else None
-            put(ws, f"C{r}", v, size=9, fmt=PCT1 if pct else None, align="center" if pct else None)
+            if nr == NR["debt"]["rows"][0]:
+                v = f'=IF($B{r}="","",{sd("rate")})'                # the mortgage's rate comes from My Details
+            if nr == NR["phys"]["rows"][0]:
+                v = f'=IF($B{r}="","","Your estimate")'
+            auto = isinstance(v, str) and v.startswith("=")
+            put(ws, f"C{r}", v, size=9, fmt=("0.000%" if auto else PCT1) if pct else None, align="center" if pct else None, inp=not auto, bg=ZEBRA if auto else None)
             put(ws, f"D{r}", f'=IF($B{r}="","",N({nw_month(nr)}))', fmt=MONEY, size=9, bg=ZEBRA)
-            put(ws, f"E{r}", None, size=9)
+            put(ws, f"E{r}", None, size=9, inp=True)
+            SNAP_ROWS[nr] = r
             r += 1
 
     bar(ws, f"B{r}:E{r}", "CASH ACCOUNTS", sub=True)
@@ -650,63 +812,100 @@ def build_snapshot(wb, sample):
     r += 2
     bar(ws, f"B{r}:E{r}", "PHASE 2: ASSESS YOUR CASH FLOW")
     r += 1
-    pay = [("Gross pay", 4625), ("Net pay", 3700), ("Federal tax", 520), ("State tax", 160), ("Medical", 140), ("Vision", 8), ("Dental", 22), ("HSA", 75), ("Other", None)]
+    mput(ws, f"B{r}:E{r}", "Pay comes from My Details. Type your regular monthly bills in the yellow cells.", color=MUTED, size=9, border=False)
+    r += 1
+    pay = [("Gross pay", "gross"), ("Take-home pay", "net"), ("Federal income tax", "fed"), ("Social Security", "ss"), ("Medicare", "medicare"), ("State income tax", "state"),
+           ("State disability / other state", "sdi"), ("Medical", "medical"), ("Dental", "dental"), ("Vision", "vision"), ("HSA", "hsa"), ("Retirement", "retire"),
+           ("Other deductions", "other")]
     bills = [("Mortgage", 2400, "1st", "Home Checking"), ("Electric", 190, "6th", "Home Checking"), ("Internet", 80, "10th", "Amex Gold"), ("Phones", 95, "17th", "Amex Gold"),
              ("Car insurance", 280, "9th", "Home Checking")]
-    for n in (1, 2):
-        mput(ws, f"B{r}:C{r}", f"INCOME #{n}", bold=True, color=NAVY, bg=SUB, align="center")
-        put(ws, f"D{r}", "Pay periods per year", bold=True, color=NAVY, bg=SUB, size=8, wrap=True, align="center")
-        put(ws, f"E{r}", 24 if sample and n == 1 else None, align="center", bold=True)
+    BILLS.clear()
+    for n, col in ((1, "C"), (2, "D")):
+        mput(ws, f"B{r}:C{r}", f'="INCOME #{n}"&IF({sd("name", col)}="","","  ·  "&{sd("name", col)})', bold=True, color=NAVY, bg=SUB, align="center")
+        put(ws, f"D{r}", "Paychecks per year", bold=True, color=NAVY, bg=SUB, size=9, wrap=True, align="center")
+        put(ws, f"E{r}", f'=IF({sd("periods", col)}="","",{sd("periods", col)})', align="center", bold=True, bg=ZEBRA)
         periods = f"$E${r}"
         ws.row_dimensions[r].height = 26
         r += 1
-        for c, t in zip("BCDE", ["Paycheck", "Per paycheck", "Monthly (estimate)", "Annual"]):
+        for c, t in zip("BCDE", ["Paycheck", "Per paycheck", "Monthly (average)", "Yearly"]):
             head(ws, f"{c}{r}", t)
         r += 1
-        for lab, v in pay:
+        for lab, key in pay:
+            src = sd(key, col)
             put(ws, f"B{r}", lab, bold=True, size=9)
-            put(ws, f"C{r}", v if sample and n == 1 else None, fmt=MONEY2, size=9)
-            put(ws, f"D{r}", f'=IF(OR(C{r}="",{periods}=""),"",C{r}*{periods}/12)', fmt=MONEY2, size=9, bg=ZEBRA)
-            put(ws, f"E{r}", f'=IF(OR(C{r}="",{periods}=""),"",C{r}*{periods})', fmt=MONEY2, size=9, bg=ZEBRA)
+            put(ws, f"C{r}", f'=IF({src}="","",{src})', fmt=MONEY2, size=9, bg=ZEBRA)
+            put(ws, f"D{r}", f'=IF(OR({src}="",{periods}=""),"",{src}*{periods}/12)', fmt=MONEY2, size=9, bg=ZEBRA)
+            put(ws, f"E{r}", f'=IF(OR({src}="",{periods}=""),"",{src}*{periods})', fmt=MONEY2, size=9, bg=ZEBRA)
             r += 1
         mput(ws, f"B{r}:E{r}", "RECURRING BILLS", bold=True, color=NAVY, bg=SUB, align="center", size=9)
         r += 1
         for c, t in zip("BCDE", ["Expense type", "Monthly amount", "Bill due", "Paid from · notes"]):
             head(ws, f"{c}{r}", t)
         r += 1
+        first = r
         for i in range(10):
             b = bills[i] if sample and n == 1 and i < len(bills) else (None,) * 4
-            put(ws, f"B{r}", b[0], size=9)
-            put(ws, f"C{r}", b[1], fmt=MONEY, size=9)
-            put(ws, f"D{r}", b[2], size=9, align="center")
-            put(ws, f"E{r}", b[3], size=9)
+            put(ws, f"B{r}", b[0], size=9, inp=True)
+            put(ws, f"C{r}", b[1], fmt=MONEY, size=9, inp=True)
+            put(ws, f"D{r}", b[2], size=9, align="center", inp=True)
+            put(ws, f"E{r}", b[3], size=9, inp=True)
             r += 1
-        r += 1
+        BILLS.append(first)
+        put(ws, f"B{r}", "Total", bold=True, bg=SUB, color=NAVY, size=9)
+        put(ws, f"C{r}", f"=SUM(C{first}:C{r - 1})", bold=True, bg=SUB, color=NAVY, fmt=MONEY, size=9)
+        mput(ws, f"D{r}:E{r}", None, bg=SUB)
+        r += 2
 
-    # bills at a glance: four months across, three down
-    mput(ws, "G1:U1", "Map out renewals, holidays, gifts, events and travel you need to plan ahead for, so nothing sneaks up on you.", italic=True, color=MUTED, size=9, border=False)
-    bar(ws, "G3:U3", "BILLS AT A GLANCE")
-    glance = {1: [("Car registration", 165, "1/20")], 2: [("Anniversary dinner", 200, "2/14")], 3: [("Amazon Prime", 139, "3/3")], 4: [("Tax filing", 250, "4/15")],
-              5: [("Mother's Day", 120, "5/10")], 6: [("Italy trip", 4200, "6/9")], 7: [("Car insurance (6 mo)", 840, "7/9")], 8: [("Costco membership", 65, "8/2")],
-              9: [("Back-to-school", 150, "9/1")], 10: [("Halloween", 80, "10/31")], 11: [("Holiday travel", 600, "11/20"), ("Thanksgiving", 150, "11/26")],
-              12: [("Holiday gifts", 800, "12/10"), ("Car insurance (6 mo)", 840, "12/9")]}
-    LINES = 8
+    # bills at a glance: the things that do not come every month. Essential on top, non-essential below. Four months across, three down.
+    mput(ws, "G1:U1", "Bills at a Glance is for costs that only come some months: renewals, holidays, gifts, events, travel. Write them down so nothing sneaks up on you.",
+         color=MUTED, size=9, border=False)
+    glance = {"ess": {1: [("Car registration", 165, "1/20")], 4: [("Tax filing", 250, "4/15")], 7: [("Car insurance (6 mo)", 840, "7/9")], 8: [("Costco membership", 65, "8/2")],
+                      12: [("Car insurance (6 mo)", 840, "12/9")]},
+              "non": {2: [("Anniversary dinner", 200, "2/14")], 3: [("Amazon Prime", 139, "3/3")], 5: [("Mother's Day", 120, "5/10")], 6: [("Italy trip", 4200, "6/9")],
+                      9: [("Back-to-school", 150, "9/1")], 10: [("Halloween", 80, "10/31")], 11: [("Holiday travel", 600, "11/20"), ("Thanksgiving", 150, "11/26")],
+                      12: [("Holiday gifts", 800, "12/10")]}}
+    for kind, title in (("ess", "BILLS AT A GLANCE  ·  ESSENTIAL"), ("non", "BILLS AT A GLANCE  ·  NON-ESSENTIAL")):
+        bar(ws, f"G{GLANCE_TOP[kind] - 2}:U{GLANCE_TOP[kind] - 2}", title)
+        for m in range(12):
+            c1, top = glance_at(kind, m)
+            c2, c3 = L(CI(c1) + 1), L(CI(c1) + 2)
+            bar(ws, f"{c1}{top}:{c3}{top}", MONTHS[m].upper(), sub=True, size=9)
+            for c, t in zip((c1, c2, c3), ("Item / Event", "Amount", "Date due")):
+                put(ws, f"{c}{top + 1}", t, bold=True, color=NAVY, size=9, align="center")
+            items = glance[kind].get(m + 1, []) if sample else []
+            for i in range(GLANCE_LINES):
+                item = items[i] if i < len(items) else (None, None, None)
+                put(ws, f"{c1}{top + 2 + i}", item[0], size=9, inp=True)
+                put(ws, f"{c2}{top + 2 + i}", item[1], fmt=MONEY, size=9, inp=True)
+                put(ws, f"{c3}{top + 2 + i}", item[2], size=9, align="center", inp=True)
+            t = top + 2 + GLANCE_LINES
+            put(ws, f"{c1}{t}", "Total", bold=True, bg=SUB, color=NAVY, size=9)
+            put(ws, f"{c2}{t}", f"=SUM({c2}{top + 2}:{c2}{t - 1})", bold=True, bg=SUB, color=NAVY, fmt=MONEY, size=9)
+            put(ws, f"{c3}{t}", None, bg=SUB)
+            ws.conditional_formatting.add(f"{c1}{top}:{c3}{top}", FormulaRule(formula=[f"{MNUM}={m + 1}"], fill=fill(NAVY), font=Font(color="FFFFFF", bold=True)))
+    # the year's totals in one box
+    widths(ws, {"W": 16, "X": 13, "Y": 13, "Z": 13})
+    bar(ws, "W3:Z3", "YEAR TOTALS")
+    for c, t in zip("WXYZ", ("Month", "Essential", "Non-essential", "Both")):
+        head(ws, f"{c}4", t)
     for m in range(12):
-        c1 = "GKOS"[m % 4]
-        c2, c3 = L(CI(c1) + 1), L(CI(c1) + 2)
-        top = 5 + (m // 4) * (LINES + 3)
-        bar(ws, f"{c1}{top}:{c3}{top}", MONTHS[m].upper(), sub=True, size=9)
-        for c, t in zip((c1, c2, c3), ("Item / Event", "Amount", "Date due")):
-            put(ws, f"{c}{top + 1}", t, bold=True, color=NAVY, size=8, align="center")
-        for i in range(LINES):
-            item = glance[m + 1][i] if sample and i < len(glance[m + 1]) else (None, None, None)
-            put(ws, f"{c1}{top + 2 + i}", item[0], size=9)
-            put(ws, f"{c2}{top + 2 + i}", item[1], fmt=MONEY, size=9)
-            put(ws, f"{c3}{top + 2 + i}", item[2], size=9, align="center")
-        ws.conditional_formatting.add(f"{c1}{top}:{c3}{top}", FormulaRule(formula=[f"{MNUM}={m + 1}"], fill=fill(NAVY), font=Font(color="FFFFFF", bold=True)))
-    put(ws, "W5", "TO CONSIDER", bold=True, color=NAVY, size=9, border=False)
-    for i, t in enumerate(["Insurance renewals", "Car registration", "Birthdays", "Anniversaries", "Weddings", "Travel", "Subscriptions", "Life events", "Credit card fees"]):
-        put(ws, f"W{6 + i}", t, color=MUTED, size=9, border=False)
+        r2 = 5 + m
+        put(ws, f"W{r2}", MONTHS[m], bold=True, size=9, bg=ZEBRA if m % 2 else None)
+        for c, kind in (("X", "ess"), ("Y", "non")):
+            c1, top = glance_at(kind, m)
+            put(ws, f"{c}{r2}", f"={L(CI(c1) + 1)}{top + 2 + GLANCE_LINES}", fmt=MONEY, size=9, bg=ZEBRA if m % 2 else None)
+        put(ws, f"Z{r2}", f"=X{r2}+Y{r2}", fmt=MONEY, size=9, bold=True, bg=ZEBRA if m % 2 else None)
+    put(ws, "W17", "Whole year", bold=True, bg=SUB, color=NAVY, size=9)
+    for c in "XYZ":
+        put(ws, f"{c}17", f"=SUM({c}5:{c}16)", bold=True, bg=SUB, color=NAVY, fmt=MONEY, size=9)
+    put(ws, "W18", "Per month, if you set it aside evenly", size=9, color=MUTED, wrap=True)
+    ws.row_dimensions[18].height = 26
+    for c in "XYZ":
+        put(ws, f"{c}18", f"={c}17/12", fmt=MONEY, size=9, color=MUTED)
+    put(ws, "W20", "THINGS TO THINK OF", bold=True, color=NAVY, size=9, border=False)
+    for i, t in enumerate(["Insurance renewals", "Car registration", "Property tax", "Birthdays", "Anniversaries", "Weddings", "Travel", "Yearly subscriptions",
+                           "Life events", "Credit card fees"]):
+        put(ws, f"W{21 + i}", t, color=MUTED, size=9, border=False)
     ws.freeze_panes = "A2"
     return ws, net_row
 
@@ -714,9 +913,9 @@ def build_snapshot(wb, sample):
 # --------------------------------------------------------------------------- Income + Expense (a view of the chosen year)
 def build_log(wb):
     ws = wb.create_sheet(LOG)
-    widths(ws, {"A": 2, "B": 16, "C": 22, "D": 15, "E": 1.5, "F": 24, "G": 26, "H": 15, "I": 34, "J": 28, "K": 4, "L": 4})
-    heads = {"B": "Date", "C": "Income", "D": "Income Amount", "F": "Essential Expense", "G": "Non-Essential Expense", "H": "Expense Amount", "I": "Notes",
-             "J": "Savings · investing · debt · not counted"}
+    widths(ws, {"A": 2, "B": 16, "C": 22, "D": 15, "E": 1.5, "F": 24, "G": 26, "H": 15, "I": 28, "J": 30, "K": 30, "L": 4, "M": 4})
+    heads = {"B": "Date", "C": "Income", "D": "Income Amount", "F": "Essential Expense", "G": "Non-Essential Expense", "H": "Expense Amount", "I": "Merchant",
+             "J": "Notes", "K": "Savings · investing · debt · not counted"}
     for c, t in heads.items():
         put(ws, f"{c}1", t, bold=True, bg=NAVY, color="FFFFFF", align="center", size=11)
     put(ws, "E1", None, bg=NAVY)
@@ -727,70 +926,91 @@ def build_log(wb):
     for r in range(2, LOG_ROWS + 2):
         n = r - 1
         f = {"B": f'=IFERROR(IF(INDEX({yr("A")},{n})="","",INDEX({yr("A")},{n})),"")',
-             "K": f'=IF($B{r}="","",INDEX({yr("C")},{n}))', "L": f'=IF($B{r}="","",INDEX({yr("G")},{n}))',
-             "C": f'=IF($K{r}="","",IF(COUNTIF({inc},$K{r})>0,$K{r},""))', "D": f'=IF($C{r}="","",$L{r})',
-             "F": f'=IF($K{r}="","",IF(COUNTIF({ess},$K{r})>0,$K{r},""))', "G": f'=IF($K{r}="","",IF(COUNTIF({non},$K{r})>0,$K{r},""))',
-             "H": f'=IF(AND($F{r}="",$G{r}=""),"",-$L{r})', "I": f'=IF($B{r}="","",INDEX({yr("B")},{n}))',
-             "J": f'=IF(OR($K{r}="",$C{r}<>"",$F{r}<>"",$G{r}<>""),"",$K{r}&"  "&TEXT(-$L{r},"$#,##0.00"))'}
+             "L": f'=IF($B{r}="","",INDEX({yr("C")},{n}))', "M": f'=IF($B{r}="","",INDEX({yr("G")},{n}))',
+             "C": f'=IF($L{r}="","",IF(COUNTIF({inc},$L{r})>0,$L{r},""))', "D": f'=IF($C{r}="","",$M{r})',
+             "F": f'=IF($L{r}="","",IF(COUNTIF({ess},$L{r})>0,$L{r},""))', "G": f'=IF($L{r}="","",IF(COUNTIF({non},$L{r})>0,$L{r},""))',
+             "H": f'=IF(AND($F{r}="",$G{r}=""),"",-$M{r})', "I": f'=IF($B{r}="","",INDEX({yr("B")},{n}))',
+             "J": f'=IF($B{r}="","",INDEX({yr("F")},{n})&"")',
+             "K": f'=IF(OR($L{r}="",$C{r}<>"",$F{r}<>"",$G{r}<>""),"",$L{r}&"  "&TEXT(-$M{r},"$#,##0.00"))'}
         for c, formula in f.items():
             cell = ws[f"{c}{r}"]
-            cell.value, cell.font, cell.border = formula, (small if c == "J" else font), BOX
+            cell.value, cell.font, cell.border = formula, (small if c in "JK" else font), BOX
         ws[f"B{r}"].number_format = "mmmm d, yyyy"
         ws[f"D{r}"].number_format = ws[f"H{r}"].number_format = MONEY2
         ws[f"E{r}"].fill = navy
-    ws.column_dimensions["K"].hidden = ws.column_dimensions["L"].hidden = True
+    ws.column_dimensions["L"].hidden = ws.column_dimensions["M"].hidden = True
     ws.freeze_panes = "A2"
-    ws.auto_filter.ref = f"B1:J{LOG_ROWS + 1}"
+    ws.auto_filter.ref = f"B1:K{LOG_ROWS + 1}"
     return ws
 
 
 # --------------------------------------------------------------------------- Savings + Investments, Debt Payoff Log
 PROG = {}
+BAR_LEN = 20
 
 
-def progress_table(ws, key, c0, title, first_head):
-    cols = [L(c0 + i) for i in range(6)]
-    bar(ws, f"{cols[0]}2:{cols[5]}2", title)
-    for c, t in zip(cols, [first_head, "Annual Goal Amount", "YTD Progress (Contribution)", "Remaining to Goal", "Progress", "Progress Remaining"]):
-        head(ws, f"{c}3", t)
-        ws.column_dimensions[c].width = 26 if c == cols[0] else 14
-    ws.row_dimensions[3].height = 32
-    n, g, y, rem, pg, pr = cols
+def progress_bar(share):
+    """An in-cell bar for a share between 0 and 1, built from block characters so it works without charts."""
+    n = f"ROUND(MAX(0,MIN(1,{share}))*{BAR_LEN},0)"
+    return f'REPT("█",{n})&REPT("░",{BAR_LEN}-{n})'
+
+
+def progress_table(ws, key, r0, title, first_head, why=False):
+    """One goal table: title on row r0, headings below it, a row per goal, then the total."""
+    cols = [L(2 + i) for i in range(8)]
+    n, g, y, rem, pg, pr, br, wy = cols
+    bar(ws, f"{n}{r0}:{wy if why else br}{r0}", title)
+    heads = [first_head, "Goal for the year", "Done so far this year", "Still to go", "Progress", "Left", "Progress bar"] + (["What it's for"] if why else [])
+    for c, t in zip(cols, heads):
+        head(ws, f"{c}{r0 + 1}", t)
+    ws.row_dimensions[r0 + 1].height = 32
+    first, last = r0 + 2, r0 + 1 + SLOTS[key]
     for i, ar in enumerate(AR[key]["rows"]):
-        r = 4 + i
+        r = first + i
         put(ws, f"{n}{r}", f"={q(ANN)}!$A${ar}", bold=True, size=9)
         put(ws, f"{g}{r}", f'=IF(${n}{r}="","",{cgoal(key, i)})', fmt=MONEY, size=9, bold=True)
-        put(ws, f"{y}{r}", f'=IF(${n}{r}="","",{q(ANN)}!${YA}${ar})', fmt=MONEY, size=9, italic=True, bg=ZEBRA)
-        put(ws, f"{rem}{r}", f'=IF(${n}{r}="","",MAX({g}{r}-{y}{r},0))', fmt=MONEY, size=9, italic=True, bg=ZEBRA)
+        put(ws, f"{y}{r}", f'=IF(${n}{r}="","",{q(ANN)}!${YA}${ar})', fmt=MONEY, size=9, bg=ZEBRA)
+        put(ws, f"{rem}{r}", f'=IF(${n}{r}="","",MAX({g}{r}-{y}{r},0))', fmt=MONEY, size=9, bg=ZEBRA)
         put(ws, f"{pg}{r}", f'=IF(OR(${n}{r}="",N({g}{r})=0),"",MIN({y}{r}/{g}{r},1))', fmt=PCT, size=9, bg=ZEBRA)
         put(ws, f"{pr}{r}", f'=IF({pg}{r}="","",1-{pg}{r})', fmt=PCT, size=9, bg=ZEBRA, color=MUTED)
-    last = 3 + SLOTS[key]
+        put(ws, f"{br}{r}", f'=IF({pg}{r}="","",{progress_bar(f"{pg}{r}")})', size=9, color=MID)
+        if why:
+            src = f"{q(CAT)}!${_off(key, 3)}${crow(key, i)}"
+            put(ws, f"{wy}{r}", f'=IF(OR(${n}{r}="",{src}=""),"",{src})', size=9, wrap=True)
     put(ws, f"{n}{last + 1}", "Total", bold=True, bg=SUB, color=NAVY, size=9)
     for c in (g, y, rem):
-        put(ws, f"{c}{last + 1}", f"=SUM({c}4:{c}{last})", bold=True, bg=SUB, color=NAVY, fmt=MONEY, size=9)
-    for c in (pg, pr):
-        put(ws, f"{c}{last + 1}", None, bg=SUB)
-    PROG[key] = dict(sheet=ws.title, c0=c0, last=last)
+        put(ws, f"{c}{last + 1}", f"=SUM({c}{first}:{c}{last})", bold=True, bg=SUB, color=NAVY, fmt=MONEY, size=9)
+    put(ws, f"{pg}{last + 1}", f'=IF(N({g}{last + 1})=0,"",MIN({y}{last + 1}/{g}{last + 1},1))', bold=True, bg=SUB, color=NAVY, fmt=PCT, size=9)
+    put(ws, f"{pr}{last + 1}", None, bg=SUB)
+    put(ws, f"{br}{last + 1}", f'=IF({pg}{last + 1}="","",{progress_bar(f"{pg}{last + 1}")})', bold=True, bg=SUB, color=NAVY, size=9)
+    if why:
+        put(ws, f"{wy}{last + 1}", None, bg=SUB)
+    PROG[key] = dict(sheet=ws.title, c0=2, head=r0 + 1, first=first, last=last, total=last + 1)
+    return last + 1
 
 
 def build_progress(wb):
-    note = "Fed by the year tabs: money going out in each of these categories this year counts as a contribution. Set the goals on Categories + Goals."
-    ws = wb.create_sheet(SAVT)
-    ws.sheet_view.showGridLines = False
-    ws.column_dimensions["A"].width = 2
-    progress_table(ws, "sav", 2, "SAVINGS", "Savings Goal")
-    progress_table(ws, "qual", 9, "QUALIFIED INVESTMENTS", "Qualified Investment")
-    progress_table(ws, "nonq", 16, "NON-QUALIFIED INVESTMENTS", "Non-Qualified Investment")
-    for c in ("H", "O"):
-        ws.column_dimensions[c].width = 3
-    mput(ws, "B16:M16", note, italic=True, color=MUTED, size=9, border=False)
-    ws2 = wb.create_sheet(DEBT)
-    ws2.sheet_view.showGridLines = False
-    ws2.column_dimensions["A"].width = 2
-    ws2.column_dimensions["H"].width = 3
-    progress_table(ws2, "debt", 2, "NON-CREDIT CARD DEBT", "Debt")
-    progress_table(ws2, "cc", 9, "CREDIT CARD DEBT", "Card")
-    mput(ws2, "B16:M16", note.replace("contribution", "payment"), italic=True, color=MUTED, size=9, border=False)
+    note = "Money going out in each of these categories this year counts as a contribution. Set the goals on Categories + Goals."
+    for name, tables in ((SAVT, [("sav", "SAVINGS", "Savings goal", True), ("qual", "QUALIFIED INVESTMENTS (RETIREMENT)", "Account", False),
+                                 ("nonq", "NON-QUALIFIED INVESTMENTS", "Account", False)]),
+                         (DEBT, [("debt", "NON-CREDIT CARD DEBT", "Debt", False), ("cc", "CREDIT CARD DEBT", "Card", False)])):
+        ws = wb.create_sheet(name)
+        ws.sheet_view.showGridLines = False
+        widths(ws, {"A": 2, "B": 30, "C": 15, "D": 15, "E": 15, "F": 11, "G": 9, "H": 30, "I": 34})
+        mput(ws, "B1:I1", note if name == SAVT else note.replace("contribution", "payment"), color=MUTED, size=9, border=False)
+        r0 = 3
+        for key, title, first_head, why in tables:
+            r0 = progress_table(ws, key, r0, title, first_head, why) + 3
+    ws = wb[DEBT]
+    # pointer to the loan calculator
+    widths(ws, {"K": 30, "L": 22})
+    bar(ws, "K3:L3", "HOME LOAN, FROM THE LOAN PAYOFF TAB")
+    for i, (lab, src, fmt) in enumerate((("Balance", LOAN_OUT["bal"], MONEY), ("Paid off without extra", LOAN_OUT["end0"], "mmm yyyy"),
+                                         ("Paid off with your extra", LOAN_OUT["end1"], "mmm yyyy"), ("Interest saved", LOAN_OUT["saved"], MONEY),
+                                         ("Finished sooner by", LOAN_OUT["sooner"], None))):
+        put(ws, f"K{4 + i}", lab, bold=True, size=9)
+        put(ws, f"L{4 + i}", f'=IF(N({q(LOAN)}!{LOAN_OUT["bal"]})=0,"",{q(LOAN)}!{src})', fmt=fmt, size=9, bg=ZEBRA, align="right")
+    mput(ws, "K9:L9", "Try other extra payments on the Loan Payoff tab.", color=MUTED, size=9, border=False)
 
 
 # --------------------------------------------------------------------------- Chart Data (helper tab)
@@ -933,8 +1153,8 @@ def build_month(wb, m):
     mput(ws, "V14:X14", "Financial goals (specific, measurable, in line with the year's goals)", **hd)
     mput(ws, "Y14:Z14", "Personal goals (worth setting too)", **hd)
     for r in (15, 16, 17):
-        mput(ws, f"V{r}:X{r}", None, size=9, wrap=True)
-        mput(ws, f"Y{r}:Z{r}", None, size=9, wrap=True)
+        mput(ws, f"V{r}:X{r}", None, size=9, wrap=True, inp=True)
+        mput(ws, f"Y{r}:Z{r}", None, size=9, wrap=True, inp=True)
     r = 18
     put(ws, f"U{r}", "STEP 1: UPDATE", **lab)
     mput(ws, f"V{r}:X{r}", "Have you updated the following for the month?", **hd)
@@ -943,10 +1163,10 @@ def build_month(wb, m):
     ws.add_data_validation(tick)
     for i, t in enumerate(STEP1):
         rr = r + 1 + i
-        put(ws, f"U{rr}", "☐", align="center", size=11)
+        put(ws, f"U{rr}", "☐", align="center", size=11, inp=True)
         tick.add(f"U{rr}")
         mput(ws, f"V{rr}:X{rr}", t, size=9)
-    mput(ws, f"Y{r + 1}:Z{r + len(STEP1)}", None, size=9, wrap=True, valign="top")
+    mput(ws, f"Y{r + 1}:Z{r + len(STEP1)}", None, size=9, wrap=True, valign="top", inp=True)
     r += 1 + len(STEP1)
     # every spending line this month in one list, so the top three can be picked with LARGE
     for i in range(SLOTS["ess"] + SLOTS["non"]):
@@ -968,7 +1188,7 @@ def build_month(wb, m):
             auto = questions is STEP2 and i == 0
             mput(ws, f"U{rr}:U{rr + 1}", None, bg=SUB)
             mput(ws, f"V{rr}:X{rr + 1}", t, size=9, wrap=True)
-            mput(ws, f"Y{rr}:Z{rr + 1}", ("=" + "&".join(top)) if auto else None, size=9, wrap=True, bg=ZEBRA if auto else None, valign="top")
+            mput(ws, f"Y{rr}:Z{rr + 1}", ("=" + "&".join(top)) if auto else None, size=9, wrap=True, bg=ZEBRA if auto else None, valign="top", inp=not auto)
         r += 1 + 2 * len(questions)
     return ws
 
@@ -1038,13 +1258,13 @@ def build_dashboard(wb, sample):
     def progress(key, anchor, title, w=10.6, h=7.4):
         p = PROG[key]
         pws = wb[p["sheet"]]
-        bars(ws, anchor, title, [col_ref(pws, p["c0"] + 4, 3, p["last"]), col_ref(pws, p["c0"] + 5, 3, p["last"])], col_ref(pws, p["c0"], 4, p["last"]),
+        bars(ws, anchor, title, [col_ref(pws, p["c0"] + 4, p["head"], p["last"]), col_ref(pws, p["c0"] + 5, p["head"], p["last"])], col_ref(pws, p["c0"], p["first"], p["last"]),
              w, h, (PALE, NAVY), horizontal=True, stacked="percentStacked")
 
     def breakdown(key, anchor, title, w=10.6, h=7.4):
         p = PROG[key]
         pws = wb[p["sheet"]]
-        donut(ws, anchor, title, col_ref(pws, p["c0"] + 2, 4, p["last"]), col_ref(pws, p["c0"], 4, p["last"]), w, h)
+        donut(ws, anchor, title, col_ref(pws, p["c0"] + 2, p["first"], p["last"]), col_ref(pws, p["c0"], p["first"], p["last"]), w, h)
 
     progress("sav", "O5", "Savings Goal Progress")
     breakdown("sav", "U5", "Savings Breakdown (YTD)")
@@ -1143,10 +1363,7 @@ def build_dashboard(wb, sample):
         r = 41 + i
         mput(ws, f"AB{r}:AD{r}", lab, bold=strong, italic=not strong, size=10 if strong else 9)
         mput(ws, f"AE{r}:AF{r}", "=" + f, bold=strong, italic=True, fmt=MONEY2, size=10 if strong else 9, align="center")
-    mput(ws, "AH40:AM40", "October" if sample else "January", bold=True, bg=WARN_BG, align="center", size=11)
-    dv = DataValidation(type="list", formula1=f"={q(DATA)}!$A$2:$A$13", allow_blank=False)
-    ws.add_data_validation(dv)
-    dv.add("AH40")
+    mput(ws, "AH40:AM40", f'={MNAME}&"  (change the month on Start Here)"', bold=True, bg=SUB, color=NAVY, align="center", size=10)
     mput(ws, "AH41:AJ41", "Monthly Net Worth Break Out", bold=True, color=NAVY, size=9, align="center")
     mput(ws, "AK41:AM41", "Monthly Net Worth Stats", bold=True, color=NAVY, size=9, align="center")
     net = f"N({nw_month(NR['net'])})"
@@ -1254,17 +1471,21 @@ def build_year(wb, year, rows):
     ws.conditional_formatting.add("I2:I6001", CellIsRule(operator="notEqual", formula=['""'], fill=fill(WARN_BG), font=Font(color=WARN, bold=True)))
     ws.freeze_panes = "A2"
     ws.auto_filter.ref = "A1:I6001"
-    ws.sheet_properties.tabColor = PALE
     return ws
 
 
 def build(path, sample=True, data=None, after=None):
     """data: {year: rows in Monarch's column order}; after(wb): last touches before saving (plans, balances)."""
+    import more_tabs as T
+
     if data is None:
         data = {2026: sample_rows(2026, 10) if sample else [], 2025: sample_rows(2025, 12) if sample else []}
     years = sorted(data, reverse=True)
     wb = Workbook()
     build_start(wb, years)
+    if sample:
+        wb[S]["C5"] = "October"
+    T.build_details(wb, sample)
     build_categories(wb, sample)
     build_annual(wb)
     build_networth(wb, sample)
@@ -1275,19 +1496,34 @@ def build(path, sample=True, data=None, after=None):
     for m in range(12):
         build_month(wb, m)
     build_dashboard(wb, sample)
+    T.build_loan(wb, sample)
+    T.build_simple(wb)
+    T.build_insights(wb)
+    T.build_recurring(wb, sample)
+    T.build_wishlist(wb, sample)
+    T.build_tax(wb, sample)
+    T.build_habits(wb)
     for y in years:
         build_year(wb, y, data[y])
-    order = [S, SNAP, CAT, ANN, LOG, SAVT, DEBT, NW] + MON + [DASH] + [str(y) for y in years] + [DATA]
+    order = ([S, SETUP, SIMPLE, SNAP, CAT, ANN, LOG, SAVT, DEBT, LOAN, NW] + MON + [DASH, INSIGHTS, RECUR, WISH, TAX, HABITS]
+             + [str(y) for y in years] + [DATA])
     wb._sheets = [wb[n] for n in order]
     for name in order:
         if name in MON:
-            wb[name].sheet_properties.tabColor = MID
-        elif name == S:
-            wb[name].sheet_properties.tabColor = WARN
-        elif name == DATA:
+            wb[name].sheet_properties.tabColor = PALE
+        elif name in (S, SETUP):
+            wb[name].sheet_properties.tabColor = "E2B04A"
+        elif name == DATA or name.isdigit():
             wb[name].sheet_properties.tabColor = "B9C4D0"
-        elif not name.isdigit():
+        elif name in (INSIGHTS, RECUR, WISH, TAX, HABITS, LOAN, SIMPLE):
+            wb[name].sheet_properties.tabColor = MID
+        else:
             wb[name].sheet_properties.tabColor = NAVY
+        if not name.isdigit() and name not in (DATA, LOG):          # prints one page wide
+            wb[name].page_setup.orientation = "landscape"
+            wb[name].page_setup.fitToWidth, wb[name].page_setup.fitToHeight = 1, 0
+            wb[name].sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
+    wb[LOAN].print_area, wb[INSIGHTS].print_area = "B1:L58", "B1:G42"      # leave the workings off the printed page
     wb.active = 0
     if after:
         after(wb)
@@ -1296,5 +1532,10 @@ def build(path, sample=True, data=None, after=None):
 
 
 if __name__ == "__main__":
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    import build_sheet  # so more_tabs and this file share one copy of the layout
+
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    build(args[0] if args else "Home Money Dashboard.xlsx", sample="--blank" not in sys.argv)
+    build_sheet.build(args[0] if args else "Home Money Dashboard.xlsx", sample="--blank" not in sys.argv)
