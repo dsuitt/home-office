@@ -66,6 +66,19 @@ The plan for a tool that takes over the bookkeeping chores for a one-person wedd
 - Quarterly letter report, estimated tax reminders, per-wedding profit, year-end CPA packet (Schedule C totals, mileage, 1099 contractor list, gear purchases), BigQuery export for your own analysis.
 - **Done when:** her CPA accepts the year-end packet without Xero.
 
+## Noted for the Studio dashboard: Booked Income page
+
+Requested 2026-12-15. Not built yet.
+
+- **What it is:** one page that shows, month by month, how much money is already under contract. Every wedding is on a payment plan, so each plan's instalments are known in advance.
+- **How it is filled:** typed in by hand. It does not pull from the bank or from Xero. One row per instalment: client, wedding date, due date, amount, paid yes/no.
+- **What it shows at a glance:** a total for each month (this year and next), split into "already paid" and "still to come", with the client rows underneath for anyone who wants the detail.
+- **Later, compare with real money:** show booked income next to what actually arrived that month.
+- **Dubsado feed (optional):** Dubsado has no public API (checked 2026-12-15). Ways in, most practical first:
+  1. Download the invoice / payment-schedule report from Dubsado as a CSV and import it. Check what the download contains before relying on it.
+  2. Zapier (needs Dubsado's Premier plan): "New Payment Received" and "Contract Signed" triggers can add rows to a sheet. These report payments as they happen and new contracts, not the future instalment schedule, and payments logged by hand in Dubsado do not fire.
+  3. Zapier's "API Request (Beta)" action or third-party wrappers. Undocumented, so treat as fragile.
+
 ## Open questions
 
 **For you**
