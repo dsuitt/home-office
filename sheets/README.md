@@ -38,6 +38,16 @@ Laid out to follow the template screenshots the dashboard was designed from.
 - Each year tab's Check column is filled for 6,000 rows and the formulas read 10,000 (`LAST_ROW` in the builder).
 - Checked by recalculating in LibreOffice. Charts and fonts can shift a little when Google Sheets converts the file.
 
+## Filling it from Monarch's exports in one go
+
+Instead of pasting, a script can build the workbook already filled: one tab per year of transactions, month-end balances on Net Worth, and a starting monthly plan (the latest year's average, rounded to $5).
+
+```bash
+python3 sheets/fill_from_monarch.py Transactions.csv Balances.csv mapping.json "Home Money Dashboard.xlsx"
+```
+
+`mapping.json` says which list each Monarch category goes in and which group each account belongs to; the format is at the top of the script. The script stops and names any category or account the mapping misses. Keep the exports, the mapping and the filled workbook out of this repository.
+
 ## Rebuilding
 
 ```bash

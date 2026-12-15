@@ -41,6 +41,7 @@ MONEY = '"$"#,##0;-"$"#,##0;"–"'
 MONEY2 = '"$"#,##0.00;-"$"#,##0.00'
 PCT, PCT1 = "0%", "0.0%"
 LAST_ROW = 10000                       # how far down a year tab the formulas look
+YEAR_SLOTS = 12                        # year tabs listed on Start Here
 LOG_ROWS = 2500                        # rows shown on the Income + Expense tab
 
 S, SNAP, CAT, ANN, LOG = "Start Here", "Financial Snapshot", "Categories + Goals", "Annual Spending Plan", "Income + Expense"
@@ -55,7 +56,7 @@ SECTIONS = [
     ("income", "Total Income (Net)", 10, ["Paychecks", "Business Income", "Interest", "Dividends & Capital Gains", "Other Income"]),
     ("ess", "Essential Expenses", 24, ["Mortgage", "Rent", "Gas & Electric", "Water", "Garbage", "Internet & Cable", "Phone", "Groceries", "Insurance", "Gas",
                                        "Auto Payment", "Auto Maintenance", "Parking & Tolls", "Medical", "Dentist", "Child Care", "Taxes", "Home Improvement"]),
-    ("non", "Non-Essential Expenses", 24, ["Restaurants & Bars", "Coffee Shops", "Shopping", "Clothing", "Furniture & Housewares", "Electronics",
+    ("non", "Non-Essential Expenses", 36, ["Restaurants & Bars", "Coffee Shops", "Shopping", "Clothing", "Furniture & Housewares", "Electronics",
                                            "Entertainment & Recreation", "Travel & Vacation", "Personal", "Fitness", "Pets", "Gifts", "Charity", "Child Activities",
                                            "Education", "Taxi & Ride Shares", "Public Transit", "Financial Fees", "Financial & Legal Services", "Cash & ATM",
                                            "Miscellaneous", "Uncategorized", "Check"]),
@@ -296,7 +297,7 @@ def col_ref(ws, col, r0, r1):
 
 
 # --------------------------------------------------------------------------- Start Here
-def build_start(wb, sample):
+def build_start(wb, years):
     ws = wb.active
     ws.title = S
     ws.sheet_view.showGridLines = False
@@ -305,7 +306,7 @@ def build_start(wb, sample):
     widths(ws, {"A": 2, "B": 22, "C": 16, "D": 4, "E": 14, "F": 18, "G": 26, "H": 44})
     bar(ws, "B3:C3", "What to look at")
     put(ws, "B4", "Year", bold=True)
-    put(ws, "C4", 2026, bold=True, bg=WARN_BG, align="center", size=12)
+    put(ws, "C4", max(years), bold=True, bg=WARN_BG, align="center", size=12)
     mput(ws, "B5:C6", "Change the yellow cell and every tab follows. The month for the Financial Snapshot and the Net Worth Report is the dropdown on Dashboard Summary.",
          color=MUTED, italic=True, wrap=True, size=9)
     ws.row_dimensions[5].height = ws.row_dimensions[6].height = 28
@@ -313,19 +314,20 @@ def build_start(wb, sample):
     bar(ws, "E3:H3", "Your year tabs")
     for c, t in zip("EFGH", ["Year tab", "Transactions", "Not in Categories", ""]):
         head(ws, f"{c}4", t)
-    for i in range(8):
+    for i in range(YEAR_SLOTS):
         r = 5 + i
-        put(ws, f"E{r}", [2026, 2025][i] if i < 2 else None, align="center", bold=True)
+        put(ws, f"E{r}", years[i] if i < len(years) else None, align="center", bold=True)
         tab = f'INDIRECT("\'"&$E{r}&"\'!'
         put(ws, f"F{r}", f'=IF($E{r}="","",IFERROR(COUNTA({tab}$A$2:$A${LAST_ROW}")),"no tab with this name"))', align="center")
         put(ws, f"G{r}", f'=IF($E{r}="","",IFERROR(COUNTIF({tab}$I$2:$I${LAST_ROW}"),"?*"),""))', align="center")
         put(ws, f"H{r}", f'=IF(OR($E{r}="",G{r}=""),"",IF(G{r}=0,"All sorted ✓","Filter column I on that tab to see which, then add those names to Categories + Goals"))', color=MUTED, wrap=True)
-    ws.conditional_formatting.add("G5:G12", CellIsRule(operator="greaterThan", formula=["0"], fill=fill(WARN_BG), font=Font(color=WARN, bold=True)))
-    ydv = DataValidation(type="list", formula1="=$E$5:$E$12", allow_blank=False)
+    ws.conditional_formatting.add(f"G5:G{4 + YEAR_SLOTS}", CellIsRule(operator="greaterThan", formula=["0"], fill=fill(WARN_BG), font=Font(color=WARN, bold=True)))
+    ydv = DataValidation(type="list", formula1=f"=$E$5:$E${4 + YEAR_SLOTS}", allow_blank=False)
     ws.add_data_validation(ydv)
     ydv.add("C4")
 
-    bar(ws, "B15:H15", "How to use it")
+    h = 7 + YEAR_SLOTS
+    bar(ws, f"B{h}:H{h}", "How to use it")
     steps = [
         "1.  In Monarch: Transactions → the download arrow → Download CSV. Open the file.",
         "2.  Copy that year's rows (not the header) and paste them into cell A2 of the matching year tab (2025, 2026 ...). The columns already match Monarch's file.",
@@ -337,8 +339,8 @@ def build_start(wb, sample):
         "Only type in cells with a white background. Everything shaded is a formula.",
     ]
     for i, t in enumerate(steps):
-        mput(ws, f"B{16 + i}:H{16 + i}", t, wrap=True, border=False, bold=(i == len(steps) - 1))
-        ws.row_dimensions[16 + i].height = 30
+        mput(ws, f"B{h + 1 + i}:H{h + 1 + i}", t, wrap=True, border=False, bold=(i == len(steps) - 1))
+        ws.row_dimensions[h + 1 + i].height = 30
     return ws
 
 
@@ -889,7 +891,7 @@ def build_month(wb, m):
         put(ws, f"{c1}{b + 1}", "Total", bold=True, bg=SUB, color=NAVY, size=8)
         put(ws, f"{c2}{b + 1}", f"=SUM({c2}{a}:{c2}{b})", bold=True, bg=SUB, color=NAVY, fmt=MONEY2, size=8)
         put(ws, f"{c3}{b + 1}", f'=IF(N($B$5)=0,"",{c2}{b + 1}/$B$5)', bold=True, bg=SUB, color=NAVY, fmt=PCT1, size=8)
-    end = 16 + SLOTS["ess"]
+    end, end_non = 16 + SLOTS["ess"], 16 + SLOTS["non"]
 
     # financial goals summary: five small tables
     bar(ws, "J13:S13", "Financial Goals Summary", size=10)
@@ -918,11 +920,11 @@ def build_month(wb, m):
     rates = [("Spend Rate", "=IF(N($B$5)=0,\"\",(N($C$5)+N($F$5))/$B$5)"), ("Save Rate (incl. investments)", "=IF(N($B$5)=0,\"\",(N($B$8)+N($C$8)+N($F$8))/$B$5)"),
              ("Payoff Rate", "=IF(N($B$5)=0,\"\",(N($B$11)+N($C$11))/$B$5)")]
     for i, (lab, f) in enumerate(rates):
-        tile(end + 2, i, lab, f, "0.00%")
+        tile(max(end, end_non) + 2, i, lab, f, "0.00%")
 
     # reflection: three breakouts, then the money review
     donut(ws, "U3", "Essential Expense Breakout", col_ref(ws, "C", 16, end - 1), col_ref(ws, "B", 16, end - 1), 6.6, 6.6, legend=None)
-    donut(ws, "W3", "Non-Essential Expense Breakout", col_ref(ws, "G", 16, end - 1), col_ref(ws, "F", 16, end - 1), 7.6, 6.6, legend=None)
+    donut(ws, "W3", "Non-Essential Expense Breakout", col_ref(ws, "G", 16, end_non - 1), col_ref(ws, "F", 16, end_non - 1), 7.6, 6.6, legend=None)
     donut(ws, "Y3", "Financial Goals Breakout", col_ref(ws, "AD", 6, 10), col_ref(ws, "AB", 6, 10), 7.6, 6.6)
     bar(ws, "U13:Z13", "Money Review", size=10)
     lab = dict(bold=True, color=NAVY, size=8, align="center", wrap=True, bg=SUB)
@@ -1100,7 +1102,7 @@ def build_dashboard(wb, sample):
         mput(ws, f"{c1}{last + 1}:{c2}{last + 1}", "TOTAL", bold=True, bg=SUB, color=NAVY, size=8)
         put(ws, f"{c3}{last + 1}", f"=SUM({c3}59:{c3}{last})", bold=True, bg=SUB, color=NAVY, fmt=MONEY, size=8)
         put(ws, f"{c4}{last + 1}", None, bg=SUB)
-        donut(ws, "J57" if key == "ess" else "J71", f"{lab.replace(' Summary', 's')} by Type", col_ref(ws, c3, 59, last), col_ref(ws, c1, 59, last), 7.4, 7, legend=None)
+        donut(ws, "J57" if key == "ess" else "J72", f"{lab.replace(' Summary', 's')} by Type", col_ref(ws, c3, 59, last), col_ref(ws, c1, 59, last), 7.4, 7, legend=None)
 
     # ---- Debt Report
     panel(1, 38, "Debt Report")
@@ -1256,9 +1258,13 @@ def build_year(wb, year, rows):
     return ws
 
 
-def build(path, sample=True):
+def build(path, sample=True, data=None, after=None):
+    """data: {year: rows in Monarch's column order}; after(wb): last touches before saving (plans, balances)."""
+    if data is None:
+        data = {2026: sample_rows(2026, 10) if sample else [], 2025: sample_rows(2025, 12) if sample else []}
+    years = sorted(data, reverse=True)
     wb = Workbook()
-    build_start(wb, sample)
+    build_start(wb, years)
     build_categories(wb, sample)
     build_annual(wb)
     build_networth(wb, sample)
@@ -1269,10 +1275,9 @@ def build(path, sample=True):
     for m in range(12):
         build_month(wb, m)
     build_dashboard(wb, sample)
-    data = {2026: sample_rows(2026, 10) if sample else [], 2025: sample_rows(2025, 12) if sample else []}
-    for y, rows in data.items():
-        build_year(wb, y, rows)
-    order = [S, SNAP, CAT, ANN, LOG, SAVT, DEBT, NW] + MON + [DASH] + [str(y) for y in data] + [DATA]
+    for y in years:
+        build_year(wb, y, data[y])
+    order = [S, SNAP, CAT, ANN, LOG, SAVT, DEBT, NW] + MON + [DASH] + [str(y) for y in years] + [DATA]
     wb._sheets = [wb[n] for n in order]
     for name in order:
         if name in MON:
@@ -1284,6 +1289,8 @@ def build(path, sample=True):
         elif not name.isdigit():
             wb[name].sheet_properties.tabColor = NAVY
     wb.active = 0
+    if after:
+        after(wb)
     wb.save(path)
     return data
 

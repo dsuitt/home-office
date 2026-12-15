@@ -90,13 +90,14 @@ def check(year: int, month: int, tmp: Path) -> list[str]:
     for cell, k in (("B5", "income"), ("C5", "ess"), ("F5", "non"), ("B8", "sav"), ("C8", "qual"), ("F8", "nonq"), ("B11", "debt"), ("C11", "cc")):
         near(f"{rev.title} tile {k}", rev[cell].value, v[k])
     end = 16 + B.SLOTS["ess"]
+    rate = 16 + max(B.SLOTS["ess"], B.SLOTS["non"]) + 3
     near(f"{rev.title} essentials table", rev[f"C{end}"].value, v["ess"])
-    near(f"{rev.title} non-essentials table", rev[f"G{end}"].value, v["non"])
+    near(f"{rev.title} non-essentials table", rev[f"G{16 + B.SLOTS['non']}"].value, v["non"])
     for i, k in enumerate(("sav", "qual", "nonq", "debt", "cc")):
         near(f"{rev.title} goals table {k}", rev[f"{B.L(11 + 2 * i)}26"].value, v[k])
     if v["income"]:
-        near(f"{rev.title} spend rate", rev[f"B{end + 3}"].value, (v["ess"] + v["non"]) / v["income"])
-        near(f"{rev.title} save rate", rev[f"C{end + 3}"].value, (v["sav"] + v["qual"] + v["nonq"]) / v["income"])
+        near(f"{rev.title} spend rate", rev[f"B{rate}"].value, (v["ess"] + v["non"]) / v["income"])
+        near(f"{rev.title} save rate", rev[f"C{rate}"].value, (v["sav"] + v["qual"] + v["nonq"]) / v["income"])
     spend = sorted((-exp.get((n, month), 0.0) for k in ("ess", "non") for n in B.STARTERS[k]), reverse=True)
     answer = str(rev[f"Y{20 + len(B.STEP1)}"].value or "")
     for i in range(3):
