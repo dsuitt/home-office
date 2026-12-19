@@ -1,3 +1,5 @@
+/** @OnlyCurrentDoc */
+
 /**
  * Home Money menu for the Home Money Dashboard, in Google Sheets.
  *
